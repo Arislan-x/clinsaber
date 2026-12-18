@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#F8F6F1" />
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg?v=20261213-icon-gloss" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./assets/brand/favicon.png?v=20261213-icon-gloss" />
+  <link rel="alternate icon" href="./assets/brand/favicon.ico?v=20261213-icon-gloss" />
+  <meta name="description" content="The Agent–Clinician Research Interface (ACRI): ClinSaber's core architectural thesis connecting clinicians, versioned hospital data, R biostatistics, and AI models without raw patient data leaving the local machine." />
+  <title>ACRI Paradigm — ClinSaber Monograph</title>
+  <link rel="stylesheet" href="./styles.css?v=20261218h" />
+</head>
+<body data-title-en="ACRI Paradigm — ClinSaber Monograph" data-title-zh="ACRI 核心理念 — ClinSaber 临床研究人机接口">
+  <a class="skip-link" href="#main-folio" data-en="Skip to main content" data-zh="跳至正文内容">Skip to main content</a>
+
+  <header class="masthead">
+    <div class="folio-wrap masthead-inner">
+      <a class="brand-mark" href="./index.html" aria-label="ClinSaber">
+        <svg class="brand-glyph" viewBox="8 5 48 54" aria-hidden="true">
+          <path fill="#1D5242" d="M 12.6 17.7 L 29.4 8.0 Q 32.0 6.5 34.6 8.0 L 51.4 17.7 Q 54.0 19.2 54.0 22.2 L 54.0 41.8 Q 54.0 44.8 51.4 46.3 L 41.13 52.23 L 44.0 35.0 L 33.25 16.01 L 33.25 30.68 A 4.5 4.5 0 0 0 30.75 30.68 L 30.75 16.01 L 20.0 35.0 L 22.87 52.23 L 12.6 46.3 Q 10.0 44.8 10.0 41.8 L 10.0 22.2 Q 10.0 19.2 12.6 17.7 Z" />
+          <circle fill="#C98E17" cx="32" cy="35" r="4.5" />
+        </svg>
+        <span class="brand-word-group">
+          <span class="brand-word">ClinSaber</span>
+          <span class="brand-edition">ACRI · V1.0</span>
+        </span>
+      </a>
+
+      <nav class="masthead-nav" aria-label="Primary navigation">
+        <a href="./index.html" data-en="Overview &amp; Evolution" data-zh="总览与演进">Overview &amp; Evolution</a>
+        <a href="./acri.html" aria-current="page" data-en="ACRI Paradigm" data-zh="ACRI 理念">ACRI Paradigm</a>
+        <a href="./workspaces.html" data-en="Six Workspaces" data-zh="六大工作空间">Six Workspaces</a>
+        <a href="./ecosystem.html" data-en="Tool Ecosystem" data-zh="工具生态">Tool Ecosystem</a>
+        <a href="./evaluation.html" data-en="Empirical Evaluation" data-zh="实证评测">Empirical Evaluation</a>
+        <a href="./guide.html" data-en="User Guide" data-zh="使用教程">User Guide</a>
+        <a href="./about.html" data-en="About &amp; Team" data-zh="关于我们">About &amp; Team</a>
+      </nav>
+
+      <button type="button" id="lang-toggle" class="lang-switch"><span class="lang-opt" lang="zh-CN">中文</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt is-active" lang="en">EN</span></button>
+    </div>
+  </header>
+
+  <main id="main-folio">
+    <!-- =====================================================================
+         FIRST VIEWPORT: What is ACRI & Why Neither HCI nor Coding ACI Fits Medicine
+         ===================================================================== -->
+    <section class="hero-spread">
+      <div class="folio-wrap hero-grid">
+        <div class="hero-thesis">
+          <span class="eyebrow" data-en="CORE PARADIGM · AGENT–CLINICIAN RESEARCH INTERFACE" data-zh="核心学术主张 · 临床研究人机接口 (ACRI)">CORE PARADIGM · AGENT–CLINICIAN RESEARCH INTERFACE</span>
+
+          <h1 data-en="Why clinical research needs ACRI—not a chat box or a coding terminal." data-zh="为什么临床科研需要 ACRI，而不是网页聊天框或程序员终端。">Why clinical research needs ACRI—not a chat box or a coding terminal.</h1>
+
+          <div class="prose">
+            <p data-en="Software engineering recently moved from traditional graphical menus (HCI) to terminal-based Agent–Computer Interfaces (ACI) where AI edits source code directly. Clinical research has fundamentally different stakes: data consists of regulated patient records rather than public code; validity depends on independent patient units rather than whether a script runs without syntax errors; and clinicians bear direct medical and ethical accountability for every reported number. Above all, human–AI collaboration in science is not merely workflow collaboration—it is discovery collaboration, uniting human flashes of clinical intuition with AI-assisted inspiration capture and longitudinal data accumulation." data-zh="在软件工程领域，人机交互正从传统的点按菜单（HCI）走向让智能体直接读写代码终端的接口（ACI）。但临床医学研究面对的是完全不同的边界：数据不是可以随意上传的代码，而是受伦理保护的患者病历；结果对不对，不看脚本跑没跑通，而看有没有把同一患者的多次复诊误算成独立个体；临床医生更必须对每一个医学结论负最终责任。更重要的是，科研中的人机协同绝不只是“干活的协同”，而是“灵感与数据的发现协同”——由人输出临床灵光一现，由 AI 辅助捕获灵感并持续沉淀数据。">Software engineering recently moved from traditional graphical menus (HCI) to terminal-based Agent–Computer Interfaces (ACI) where AI edits source code directly. Clinical research has fundamentally different stakes: data consists of regulated patient records rather than public code; validity depends on independent patient units rather than whether a script runs without syntax errors; and clinicians bear direct medical and ethical accountability for every reported number. Above all, human–AI collaboration in science is not merely workflow collaboration—it is discovery collaboration, uniting human flashes of clinical intuition with AI-assisted inspiration capture and longitudinal data accumulation.</p>
+          </div>
+
+          <div class="action-row">
+            <a class="btn-ink" href="#pillars" data-en="Examine the Four ACRI Pillars" data-zh="查看 ACRI 四大设计公理">Examine the Four ACRI Pillars</a>
+            <a class="link-pine" href="./workspaces.html">
+              <span data-en="See How ACRI Drives Six Workspaces" data-zh="查看 ACRI 驱动的六大工作空间">See How ACRI Drives Six Workspaces</span>
+              <span class="arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+
+          <p class="acronym-gloss">
+            <span data-en="ACRI (Agent–Clinician Research Interface) · 60 Typed MCP/HTTP Tools · Schema-Only Protected Table Access · HTTP 409 Stale-Export Gate." data-zh="ACRI（临床研究人机接口）· 60 项强类型 MCP/HTTP 工具 · 受保护数据表 Schema-Only 取数边界 · HTTP 409 陈旧导出拦截。">ACRI (Agent–Clinician Research Interface) · 60 Typed MCP/HTTP Tools · Schema-Only Protected Table Access · HTTP 409 Stale-Export Gate.</span>
+          </p>
+        </div>
+
+        <figure class="hero-diagram-col">
+          <!-- Transparent Hairline SVG Comparing HCI / Coding ACI / Clinical ACRI -->
+          <svg class="svg-plate" viewBox="0 0 600 390" role="img" aria-labelledby="acri-compare-title">
+            <title id="acri-compare-title">Comparison of Traditional HCI, Software Engineering ACI, and Clinical Research ACRI</title>
+            <defs>
+              <marker id="acri-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#3F5E52" stroke-width="1.3" />
+              </marker>
+            </defs>
+
+            <!-- Tier 1: HCI -->
+            <text x="16" y="24" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="1.2" fill="#5E6661">01 · TRADITIONAL GUI (HCI)</text>
+            <rect x="16" y="34" width="568" height="62" fill="none" stroke="#DCD8CE" stroke-width="1" />
+            <text x="32" y="58" font-family="Source Serif 4, Georgia, serif" font-size="13.5" fill="#1C221F">Clinician manually clicks across Excel, SPSS, Zotero &amp; Word</text>
+            <text x="32" y="78" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#5E6661">High manual control · Zero cross-tool lineage · Every revision breaks downstream tables</text>
+
+            <!-- Tier 2: Stateless Chat / Coding ACI -->
+            <text x="16" y="126" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="1.2" fill="#5E6661">02 · STATELESS CHAT &amp; CODING TERMINALS (ACI)</text>
+            <rect x="16" y="136" width="568" height="62" fill="none" stroke="#DCD8CE" stroke-width="1" stroke-dasharray="4 3" />
+            <text x="32" y="160" font-family="Source Serif 4, Georgia, serif" font-size="13.5" fill="#1C221F">Raw spreadsheets sent to cloud or unguarded shell scripts</text>
+            <text x="32" y="180" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#5E6661">Exposes patient PHI · Treats repeat visits as independent N · Opaque to non-coders</text>
+
+            <!-- Tier 3: ACRI -->
+            <text x="16" y="232" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="1.2" fill="#3F5E52" font-weight="500">03 · AGENT–CLINICIAN RESEARCH INTERFACE (ACRI · CLINSABER)</text>
+            <rect x="16" y="242" width="568" height="132" fill="none" stroke="#3F5E52" stroke-width="1.4" />
+
+            <!-- Inside ACRI Tri-Partite Symmetry -->
+            <rect x="32" y="262" width="144" height="64" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.9" />
+            <text x="104" y="286" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Clinician GUI</text>
+            <text x="104" y="305" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#5E6661">Direct cell/prose edit</text>
+            <text x="104" y="318" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#3F5E52">Checkpoint sign-off</text>
+
+            <rect x="218" y="262" width="164" height="64" fill="#F0EDE5" stroke="#3F5E52" stroke-width="1.1" />
+            <text x="300" y="285" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Versioned State</text>
+            <text x="300" y="303" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#3F5E52">Six Local Workspaces</text>
+            <text x="300" y="317" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#5E6661">SQLite Git + R 4.6.2</text>
+
+            <rect x="424" y="262" width="144" height="64" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.9" />
+            <text x="496" y="286" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Any AI Agent</text>
+            <text x="496" y="305" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#5E6661">60 Typed MCP Tools</text>
+            <text x="496" y="318" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#3F5E52">Schema-only view</text>
+
+            <line class="svg-flow-guide" x1="176" y1="294" x2="214" y2="294" />
+            <line class="svg-flow-guide" x1="382" y1="294" x2="420" y2="294" />
+            <line class="svg-flow-stream" x1="176" y1="294" x2="214" y2="294" marker-end="url(#acri-arr)" marker-start="url(#acri-arr)" />
+            <line class="svg-flow-stream" x1="382" y1="294" x2="420" y2="294" marker-end="url(#acri-arr)" marker-start="url(#acri-arr)" />
+
+            <text x="300" y="355" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#3F5E52">SYMMETRIC READ/WRITE · UNIT GUARDRAIL · SCHEMA-ONLY BOUNDARY</text>
+          </svg>
+
+          <figcaption class="plate-caption">
+            <strong data-en="DIAGRAM I — FROM HCI AND CODING ACI TO CLINICAL ACRI." data-zh="架构图 I — 从传统菜单 (HCI)、代码终端 (ACI) 到临床研究接口 (ACRI)。">DIAGRAM I — FROM HCI AND CODING ACI TO CLINICAL ACRI.</strong>
+            <span data-en=" ACRI places versioned clinical tables and R outputs at the center: both the doctor’s visual clicks and the AI’s 60 typed tools act on the same audited local state under strict privacy and biostatistical rules." data-zh=" ACRI 将带版本保护的本地临床表与 R 分析置于中心：医生的可视化修改与智能体的 60 项工具调用操作同一份本地状态，并共同受隐私边界与生物统计护栏约束。"> ACRI places versioned clinical tables and R outputs at the center: both the doctor’s visual clicks and the AI’s 60 typed tools act on the same audited local state under strict privacy and biostatistical rules.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CHAPTER I: Epistemology of Co-Discovery — Synergy of Spark & Data
+         ===================================================================== -->
+    <section id="codiscovery" class="chapter-band">
+      <div class="folio-wrap editorial-grid">
+        <aside class="marginalia">
+          <span class="eyebrow" data-en="SECTION I · EPISTEMOLOGY OF CO-DISCOVERY" data-zh="第一章 · 科学发现的认识论：灵感与数据协同">SECTION I · EPISTEMOLOGY OF CO-DISCOVERY</span>
+          <h2 data-en="Beyond workflow automation: uniting human sparks with accumulated data." data-zh="不止于工作的协同，更是“灵光一现”与“数据积累”的发现协同。">Beyond workflow automation: uniting human sparks with accumulated data.</h2>
+
+          <div class="quote-block">
+            <blockquote class="serif-quote" data-en="“In the fields of observation, chance favors only the prepared mind.”" data-zh="“在观察的领域里，机遇只偏爱有准备的头脑。”">“In the fields of observation, chance favors only the prepared mind.”</blockquote>
+            <cite class="quote-cite" data-en="— Louis Pasteur, University of Lille Lecture (1854)" data-zh="—— 路易·巴斯德 (Louis Pasteur, 1854)">— Louis Pasteur, University of Lille Lecture (1854)</cite>
+          </div>
+        </aside>
+
+        <div>
+          <div class="prose" style="margin-bottom: 28px">
+            <p data-en="Do scientific questions come from a sudden flash of insight or from the steady accumulation of data? In real clinical research, neither suffices alone—and large language models cannot originate lived bedside intuition. True problem discovery requires an asymmetric partnership: the clinician outputs the spark of intuition, while AI helps capture fleeting sparks and continuously accumulates clean, structured cohort data ready to test them." data-zh="科学问题的发现，究竟源于灵光一现，还是源于数据的积累？在真实的临床研究中，两者缺一不可——而具身的临床直觉与“灵光一现”，恰恰是大模型自身无法拥有的能力。真正的科学发现依赖非对称的人机协同：由临床医生输出灵光一现，由 AI 辅助捕获转瞬即逝的灵感，并由 AI 在日常持续辅助完成高质量数据的清洗与积累。">Do scientific questions come from a sudden flash of insight or from the steady accumulation of data? In real clinical research, neither suffices alone—and large language models cannot originate lived bedside intuition. True problem discovery requires an asymmetric partnership: the clinician outputs the spark of intuition, while AI helps capture fleeting sparks and continuously accumulates clean, structured cohort data ready to test them.</p>
+          </div>
+
+          <figure class="inline-svg-figure" style="margin-top: 0; margin-bottom: 32px">
+            <svg class="svg-plate" viewBox="0 0 680 186" role="img" aria-labelledby="codiscovery-svg-title">
+              <title id="codiscovery-svg-title">ACRI Co-Discovery Loop Uniting Human Clinical Sparks with AI Spark Capture and Longitudinal Data Accumulation</title>
+              <defs>
+                <marker id="spark-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                 <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="var(--pine)" stroke-width="1.2" />
+                </marker>
+              </defs>
+
+              <!-- Upper Left: Human Clinical Spark -->
+              <rect x="12" y="18" width="214" height="64" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.95" />
+              <text x="24" y="36" font-family="JetBrains Mono, monospace" font-size="8.6" letter-spacing="0.8" fill="#1C221F">CLINICIAN · LIVED INTUITION</text>
+              <text x="24" y="55" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Human Clinical Spark</text>
+              <text x="24" y="71" font-family="JetBrains Mono, monospace" font-size="8.3" fill="#5E6661">Rounds · Surgery · Passing hunch</text>
+
+              <!-- Lower Left: Accumulated Living Data -->
+              <rect x="12" y="102" width="214" height="64" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.95" />
+              <text x="24" y="120" font-family="JetBrains Mono, monospace" font-size="8.6" letter-spacing="0.8" fill="#3F5E52">AI HARNESS · DATA SUBSTRATE</text>
+              <text x="24" y="139" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Accumulated Living Data</text>
+              <text x="24" y="155" font-family="JetBrains Mono, monospace" font-size="8.3" fill="#5E6661">Notes/CT/NGS → Patient Git tables</text>
+
+              <!-- Center: ACRI Spark Capture x Data Collision -->
+              <rect x="268" y="42" width="184" height="100" fill="#F0EDE5" stroke="#3F5E52" stroke-width="1.2" />
+              <text x="360" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.6" letter-spacing="0.8" fill="#3F5E52">ACRI CO-DISCOVERY</text>
+              <text x="360" y="83" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Spark Capture ×</text>
+              <text x="360" y="100" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Data Resonance</text>
+              <text x="360" y="119" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.2" fill="#5E6661">Anchors exploratory claims</text>
+              <text x="360" y="132" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.2" fill="#3F5E52">&amp; Why-Not clinical memory</text>
+
+              <!-- Right: Verifiable Scientific Discovery -->
+              <rect x="494" y="42" width="174" height="100" fill="#F8F6F1" stroke="#3F5E52" stroke-width="1.35" />
+              <text x="581" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.6" letter-spacing="0.8" fill="#3F5E52">VERIFIABLE FINDING</text>
+              <text x="581" y="83" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Testable Clinical</text>
+              <text x="581" y="100" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="13" fill="#1C221F">Problem &amp; Proof</text>
+              <text x="581" y="119" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.2" fill="#5E6661">Dual R 4.6.2 + 95% CI</text>
+              <text x="581" y="132" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.2" fill="#3F5E52">Bound to bilingual prose</text>
+
+              <!-- Planar Zero-Crossing Animated Flow Streams -->
+              <path class="svg-flow-guide" d="M 226 50 L 247 50 L 247 72 L 264 72" fill="none" />
+              <path class="svg-flow-stream" d="M 226 50 L 247 50 L 247 72 L 264 72" fill="none" marker-end="url(#spark-arr)" />
+              <circle class="svg-flow-dot" r="2.2">
+                <animateMotion dur="2.4s" repeatCount="indefinite" path="M 226 50 L 247 50 L 247 72 L 264 72" />
+              </circle>
+
+              <path class="svg-flow-guide" d="M 226 134 L 247 134 L 247 112 L 264 112" fill="none" />
+              <path class="svg-flow-stream" d="M 226 134 L 247 134 L 247 112 L 264 112" fill="none" marker-end="url(#spark-arr)" />
+              <circle class="svg-flow-dot" r="2.2">
+                <animateMotion dur="2.4s" begin="-0.8s" repeatCount="indefinite" path="M 226 134 L 247 134 L 247 112 L 264 112" />
+              </circle>
+
+              <line class="svg-flow-guide" x1="452" y1="92" x2="490" y2="92" />
+              <line class="svg-flow-stream" x1="452" y1="92" x2="490" y2="92" marker-end="url(#spark-arr)" />
+              <circle class="svg-flow-dot" r="2.2">
+                <animateMotion dur="2.0s" begin="-1.4s" repeatCount="indefinite" path="M 452 92 L 490 92" />
+              </circle>
+
+              <text x="340" y="178" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#3F5E52">HUMAN OUTPUTS THE SPARK · AI CAPTURES INSPIRATION &amp; ACCUMULATES DATA</text>
+            </svg>
+            <figcaption class="plate-caption">
+              <strong data-en="DIAGRAM II — CO-DISCOVERY THROUGH HUMAN SPARK AND DATA ACCUMULATION." data-zh="架构图 II — 灵感与数据的发现协同闭环。">DIAGRAM II — CO-DISCOVERY THROUGH HUMAN SPARK AND DATA ACCUMULATION.</strong>
+              <span data-en=" ClinSaber does not pretend AI can replace bedside clinical intuition. Instead, ACRI captures the clinician’s informal questions and Why-Not judgments while maintaining a clean, deduplicated local data substrate so every spark can be tested immediately." data-zh=" ClinSaber 从不假装 AI 能替代医生的临床灵光一现，而是让 AI 一方面敏锐捕获医生在交互与把关中的非结构化直觉，另一方面持续沉淀去重后的本地活数据，让灵感随时落到坚实的数据土壤上。"> ClinSaber does not pretend AI can replace bedside clinical intuition. Instead, ACRI captures the clinician’s informal questions and Why-Not judgments while maintaining a clean, deduplicated local data substrate so every spark can be tested immediately.</span>
+            </figcaption>
+          </figure>
+
+          <div class="ledger-index">
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="ROLE 01" data-zh="角色 01">ROLE 01</span>
+              <div>
+                <h3 class="ledger-title" data-en="Clinicians Output the Spark" data-zh="灵光一现，由人输出">Clinicians Output the Spark</h3>
+                <span class="ledger-sub" data-en="Irreplaceable Human Intuition" data-zh="不可替代的具身临床直觉">Irreplaceable Human Intuition</span>
+              </div>
+              <div class="ledger-desc" data-en="Every sentence a clinician voices while reviewing an outlier case, questioning a recurrence pattern, or pushing back on an automated filter carries lived medical intuition that statistical models do not possess—often before the clinician even realizes that passing thought is a research discovery." data-zh="医生在查房、手术、翻看异常病例乃至随口提问时的每一句话，都凝结着大模型无法凭空具备的具身临床直觉——甚至很多时候，医生在说出这句话的瞬间，还没意识到它正是一个新发现的起点。">Every sentence a clinician voices while reviewing an outlier case, questioning a recurrence pattern, or pushing back on an automated filter carries lived medical intuition that statistical models do not possess—often before the clinician even realizes that passing thought is a research discovery.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="ROLE 02" data-zh="角色 02">ROLE 02</span>
+              <div>
+                <h3 class="ledger-title" data-en="AI Assists Inspiration Capture" data-zh="灵感收集，由 AI 辅助捕获">AI Assists Inspiration Capture</h3>
+                <span class="ledger-sub" data-en="Exploratory Claims · Why-Not Ledger" data-zh="探索性假说 · Why-Not 经验账本">Exploratory Claims · Why-Not Ledger</span>
+              </div>
+              <div class="ledger-desc" data-en="In conventional clinical work, most informal bedside hypotheses evaporate in hallway conversations or disposable chat windows. ACRI preserves these sparks inside your project—recording exploratory hypotheses alongside established guidelines and logging clinician Why-Not rationales whenever you override an AI suggestion." data-zh="在传统临床工作流里，绝大多数闪念都在走廊交谈或一次性聊天框中散失了。ACRI 将探索性假说（Exploratory Claims）与既有指南分层存档，并在你每一次驳回 AI 建议时沉淀“Why-Not 专家直觉记忆”，不让任何一束火花白白溜走。">In conventional clinical work, most informal bedside hypotheses evaporate in hallway conversations or disposable chat windows. ACRI preserves these sparks inside your project—recording exploratory hypotheses alongside established guidelines and logging clinician Why-Not rationales whenever you override an AI suggestion.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="ROLE 03" data-zh="角色 03">ROLE 03</span>
+              <div>
+                <h3 class="ledger-title" data-en="AI Sustains Data Accumulation" data-zh="数据积累，由 AI 持续沉淀">AI Sustains Data Accumulation</h3>
+                <span class="ledger-sub" data-en="Multimodal Parsing · Git Patient Tables" data-zh="多模态解析 · Git 独立患者表">Multimodal Parsing · Git Patient Tables</span>
+              </div>
+              <div class="ledger-desc" data-en="A spark cannot ignite without prepared kindling. Across everyday cohort maintenance, ClinSaber extracts quantitative signals from imaging, progress notes, and genomics locally, deduplicates repeat specimens into patient-level Git tables, and stands ready to test a new clinical hunch in sub-second R runs." data-zh="单有火花没有干柴，依然燃不起发现。ClinSaber 在日常持续从影像、病程与基因报告中本地抽取定量指标，自动按独立患者归并去重并纳入 Git 版本库——当灵感降临时，几百毫秒内就能与长期积累的干净数据完成碰撞验证。">A spark cannot ignite without prepared kindling. Across everyday cohort maintenance, ClinSaber extracts quantitative signals from imaging, progress notes, and genomics locally, deduplicates repeat specimens into patient-level Git tables, and stands ready to test a new clinical hunch in sub-second R runs.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="ROLE 04" data-zh="角色 04">ROLE 04</span>
+              <div>
+                <h3 class="ledger-title" data-en="Time-Delayed Exploratory Re-Check" data-zh="跨时间复核：让早期火花等来未来的数据">Time-Delayed Exploratory Re-Check</h3>
+                <span class="ledger-sub" data-en="Dormant Spark Watch · Unadjusted Look Count" data-zh="沉睡火花守望 · 显式记录检验次数">Dormant Spark Watch · Unadjusted Look Count</span>
+              </div>
+              <div class="ledger-desc" data-en="Many clinical insights fade early because too few matching cases exist on day one. ClinSaber quietly anchors underpowered sparks onto the shared root database; months later, as new follow-up patients accumulate, local R 4.6.2 re-checks the dormant spark and surfaces an exploratory preliminary signal alongside its check count." data-zh="许多好想法因冒出时手头同类病例太少而在忙碌临床中被搁置。ClinSaber 将早期小样本线索静默挂载于共享主库；当后续新随访患者持续入库且独立样本量达标时，本地 R 4.6.2 自动复核并以显式记录检验次数的探索性信号提醒研究者。">Many clinical insights fade early because too few matching cases exist on day one. ClinSaber quietly anchors underpowered sparks onto the shared root database; months later, as new follow-up patients accumulate, local R 4.6.2 re-checks the dormant spark and surfaces an exploratory preliminary signal alongside its check count.</div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CHAPTER II: Four Foundational Pillars of ACRI
+         ===================================================================== -->
+    <section id="pillars" class="chapter">
+      <div class="folio-wrap editorial-grid">
+        <aside class="marginalia">
+          <span class="eyebrow" data-en="SECTION II · ARCHITECTURAL AXIOMS" data-zh="第二章 · ACRI 的四条设计公理">SECTION II · ARCHITECTURAL AXIOMS</span>
+          <h2 data-en="Four principles that make AI trustworthy for clinical cohorts." data-zh="让 AI 真正胜任严肃临床研究的四项基石。">Four principles that make AI trustworthy for clinical cohorts.</h2>
+
+          <div class="quote-block">
+            <blockquote class="serif-quote" data-en="“True science teaches us to doubt and, in ignorance, to refrain.”" data-zh="“真正的科学教会我们存疑，并在证据不足时克制妄断。”">“True science teaches us to doubt and, in ignorance, to refrain.”</blockquote>
+            <cite class="quote-cite" data-en="— Claude Bernard, An Introduction to the Study of Experimental Medicine (1865)" data-zh="—— 实验医学奠基人 克洛德·贝尔纳（Introduction à l’étude de la médecine expérimentale, 1865）">— Claude Bernard, An Introduction to the Study of Experimental Medicine (1865)</cite>
+          </div>
+        </aside>
+
+        <div>
+          <figure class="archival-photo-figure">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-data-workspace.png?v=20261214c" loading="lazy"
+                alt="Live English-UI capture of ClinSaber v1.0 Data Workspace displaying the Heart Failure Echo & CYP2C19 Cohort, Git branch badge, Local-only rows schema_only privacy indicator, and Clean & Dedup unit-check prompt."
+                data-alt-en="Live English-UI capture of ClinSaber v1.0 Data Workspace displaying the Heart Failure Echo & CYP2C19 Cohort, Git branch badge, Local-only rows schema_only privacy indicator, and Clean & Dedup unit-check prompt."
+                data-alt-zh="ClinSaber v1.0 数据工作空间英文界面实机截图：展示心衰超声与 CYP2C19 多模态队列、Git 分支版本号、Local-only rows 隐私锁标识与推断前 Clean & Dedup 独立患者核查提示。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="PLATE I — ACRI GUARDRAILS IN CLINSABER V1.0 (DATA WORKSPACE, ENGLISH UI)." data-zh="图版 I — CLINSABER V1.0 中的 ACRI 实机状态（数据工作空间英文截图）。">PLATE I — ACRI GUARDRAILS IN CLINSABER V1.0 (DATA WORKSPACE, ENGLISH UI).</strong>
+              <span data-en=" Live workstation capture showing the active table’s Git commit badge (main), Local-only rows (schema_only) privacy indicator, two-tier Shared Databases vs. Project Tables sidebar, and top Clean &amp; Dedup unit-verification banner." data-zh=" 实机界面直观对应 ACRI 核心公理：表头显示 Git 版本分支与“Local-only rows”隐私边界标识，左侧严格分离共享主数据库与项目表格集，顶部常驻推断前独立患者去重核查护栏。"> Live workstation capture showing the active table’s Git commit badge (main), Local-only rows (schema_only) privacy indicator, two-tier Shared Databases vs. Project Tables sidebar, and top Clean &amp; Dedup unit-verification banner.</span>
+            </figcaption>
+          </figure>
+
+          <div class="ledger-index">
+            <article class="ledger-entry">
+              <div class="ledger-mark">
+                <svg class="sigil-glyph" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <rect x="4" y="6" width="28" height="24" stroke="#1C221F" stroke-width="1.25" />
+                  <line x1="4" y1="13" x2="32" y2="13" stroke="#3F5E52" stroke-width="1.25" />
+                  <line x1="4" y1="21" x2="32" y2="21" stroke="#1C221F" stroke-width="0.9" />
+                  <line x1="14" y1="13" x2="14" y2="30" stroke="#1C221F" stroke-width="0.9" />
+                  <circle cx="23" cy="17" r="1.6" fill="#3F5E52" />
+                  <circle cx="23" cy="25.5" r="1.6" fill="#3F5E52" />
+                </svg>
+                <span class="ledger-num" data-en="PILLAR 01" data-zh="公理 01">PILLAR 01</span>
+              </div>
+              <div>
+                <h3 class="ledger-title" data-en="Table as Living Database" data-zh="表格即活数据库，人机同权">Table as Living Database</h3>
+                <span class="ledger-sub" data-en="Reactive Views · SHA-1 Git" data-zh="响应式衍生视图 · SHA-1 Git">Reactive Views · SHA-1 Git</span>
+              </div>
+              <div class="ledger-desc" data-en="Your spreadsheet is not a static file upload—it is the living relational source of truth. Cleaned patient tables, guideline audits, R figures, and bilingual drafts bind to that table’s SHA-256 fingerprint, while clinician cell edits and AI tool calls commit to the same Git version tree." data-zh="随访表不是一次性上传的死文件，而是全站的活数据源。去重患者表、指南核查表、R 统计图与双语文稿均与表版本指纹绑定；医生手改单元格与 AI 批量清洗共用同一棵 Git 版本树，随时可比对回退。">Your spreadsheet is not a static file upload—it is the living relational source of truth. Cleaned patient tables, guideline audits, R figures, and bilingual drafts bind to that table’s SHA-256 fingerprint, while clinician cell edits and AI tool calls commit to the same Git version tree.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <div class="ledger-mark">
+                <svg class="sigil-glyph" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <path d="M 18 3.5 L 30 9 V 18.8 C 30 26.2 24.8 31.4 18 33.6 C 11.2 31.4 6 26.2 6 18.8 V 9 L 18 3.5 Z" stroke="#3F5E52" stroke-width="1.25" />
+                  <rect x="13" y="15.5" width="10" height="8" stroke="#1C221F" stroke-width="1.15" />
+                  <path d="M 15 15.5 V 13 C 15 11.3 16.3 10 18 10 C 19.7 10 21 11.3 21 13 V 15.5" stroke="#1C221F" stroke-width="1.15" />
+                </svg>
+                <span class="ledger-num" data-en="PILLAR 02" data-zh="公理 02">PILLAR 02</span>
+              </div>
+              <div>
+                <h3 class="ledger-title" data-en="Dual-Boundary Schema-Only Privacy" data-zh="结构可见、披露受控">Dual-Boundary Schema-Only Privacy</h3>
+                <span class="ledger-sub" data-en="Inbound Suppression · Outbound Gate" data-zh="入站抑制脱敏 · 出站新鲜度与隐私门控">Inbound Suppression · Outbound Gate</span>
+              </div>
+              <div class="ledger-desc" data-en="Inbound, schema-only tables withhold patient rows, suppress small cells (&lt; 5), trim numeric extrema, and apply lexer static auditing and value-level screening to R and document outputs (as local workflow disclosure controls rather than formal differential privacy or OS container sandboxes). Outbound, the delivery gate screens attachments for sensitive tokens and blocks stale bound exports via HTTP 409." data-zh="对内，schema-only 模式不返回原始患者行，抑制 &lt; 5 稀疏频数并裁剪极值，同时对 R 代码与文稿执行词法静态审计与值级脱敏（属本地工作流披露控制而非形式化差分隐私或 OS 级容器沙箱）；对外，导出与邮件门控自动筛查附件隐私并拦截未同步的陈旧绑定稿件（HTTP 409）。">Inbound, schema-only tables withhold patient rows, suppress small cells (&lt; 5), trim numeric extrema, and apply lexer static auditing and value-level screening to R and document outputs (as local workflow disclosure controls rather than formal differential privacy or OS container sandboxes). Outbound, the delivery gate screens attachments for sensitive tokens and blocks stale bound exports via HTTP 409.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <div class="ledger-mark">
+                <svg class="sigil-glyph" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="10" r="2" stroke="#1C221F" stroke-width="1.15" />
+                  <circle cx="8" cy="18" r="2" stroke="#1C221F" stroke-width="1.15" />
+                  <circle cx="8" cy="26" r="2" stroke="#1C221F" stroke-width="1.15" />
+                  <path d="M 10.5 10 C 15 10 15.5 18 19.5 18 M 10.5 18 H 19.5 M 10.5 26 C 15 26 15.5 18 19.5 18" stroke="#1C221F" stroke-width="1.05" />
+                  <circle cx="25.5" cy="18" r="5.5" stroke="#3F5E52" stroke-width="1.25" />
+                  <path d="M 23.2 18.2 L 25 20 L 28.4 16.2" stroke="#3F5E52" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="ledger-num" data-en="PILLAR 03" data-zh="公理 03">PILLAR 03</span>
+              </div>
+              <div>
+                <h3 class="ledger-title" data-en="Built-In Biostatistical Guardrails" data-zh="接口内置的统计与指南护栏">Built-In Biostatistical Guardrails</h3>
+                <span class="ledger-sub" data-en="Workflow-Embedded Methodological Rigor" data-zh="内嵌于工作流的方法学护栏">Workflow-Embedded Methodological Rigor</span>
+              </div>
+              <div class="ledger-desc" data-en="Doctors should not have to write 500-word statistical prompts to prevent common errors. ACRI enforces patient-unit deduplication before hypothesis tests, reports paired parametric and non-parametric estimators with 95% CIs, and checks cohorts against declarative specialty rule packs." data-zh="临床医生无需靠背诵长提示词防范统计错误。ACRI 在假设检验前自动核对独立患者数以防重复就诊伪重复，同步输出参数与非参数结果及 95% 置信区间，并按科室规则包逐例核查指南冲突。">Doctors should not have to write 500-word statistical prompts to prevent common errors. ACRI enforces patient-unit deduplication before hypothesis tests, reports paired parametric and non-parametric estimators with 95% CIs, and checks cohorts against declarative specialty rule packs.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <div class="ledger-mark">
+                <svg class="sigil-glyph" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <path d="M 18 5 L 20 11 L 26 13 L 20 15 L 18 21 L 16 15 L 10 13 L 16 11 Z" stroke="#3F5E52" stroke-width="1.25" stroke-linejoin="round" />
+                  <line x1="6" y1="28" x2="30" y2="28" stroke="#1C221F" stroke-width="1.15" />
+                  <circle cx="11" cy="28" r="2.2" fill="#F8F6F1" stroke="#1C221F" stroke-width="1.15" />
+                  <circle cx="18" cy="28" r="2.6" fill="#3F5E52" />
+                  <circle cx="25" cy="28" r="2.2" fill="#F8F6F1" stroke="#1C221F" stroke-width="1.15" />
+                </svg>
+                <span class="ledger-num" data-en="PILLAR 04" data-zh="公理 04">PILLAR 04</span>
+              </div>
+              <div>
+                <h3 class="ledger-title" data-en="Cognitive Checkpoints &amp; Why-Not Memory" data-zh="固定科研锚点与 Why-Not 专家记忆">Cognitive Checkpoints &amp; Why-Not Memory</h3>
+                <span class="ledger-sub" data-en="Guided · Co-Pilot · Manual" data-zh="引导协同 · 医生把关 · 纯手动">Guided · Co-Pilot · Manual</span>
+              </div>
+              <div class="ledger-desc" data-en="ACRI structures clinical studies around five clear anchor nodes—giving AI a reliable scaffold while giving clinicians natural Co-Pilot checkpoints. Whenever you override an AI suggestion, ACRI logs your clinical rationale as reusable Why-Not memory." data-zh="ACRI 将队列研究组织为五个清晰锚点：既防止模型跳步跑偏，也为医生提供天然的 Co-Pilot 把关节点。每当你驳回不合临床实际的建议，系统即将其沉淀为结构化 Why-Not 科室经验记忆。">ACRI structures clinical studies around five clear anchor nodes—giving AI a reliable scaffold while giving clinicians natural Co-Pilot checkpoints. Whenever you override an AI suggestion, ACRI logs your clinical rationale as reusable Why-Not memory.</div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CHAPTER III: Five Checkpoints & Three Collaboration Modes
+         ===================================================================== -->
+    <section id="modes" class="chapter-band">
+      <div class="folio-wrap editorial-grid">
+        <aside class="marginalia">
+          <span class="eyebrow" data-en="SECTION III · RESEARCH WORKFLOW" data-zh="第三章 · 研究流程与协作模式">SECTION III · RESEARCH WORKFLOW</span>
+          <h2 id="working-modes-title" data-en="Choose how much AI does and when you review its work" data-zh="决定哪些研究步骤交给 AI，何时由医生确认">Choose how much AI does and when you review its work</h2>
+          <a class="link-pine" href="./ecosystem.html#external-agents" data-en="External agent setup →" data-zh="外部智能体接入指南 →">External agent setup →</a>
+        </aside>
+
+        <div>
+          <!-- Transparent Hairline SVG: Five ACRI Checkpoints -->
+          <figure class="inline-svg-figure" style="margin-top:0; margin-bottom: 36px">
+            <svg class="svg-plate" viewBox="0 0 680 132" role="img" aria-labelledby="checkpoints-title">
+              <title id="checkpoints-title">Five ACRI Cognitive Checkpoints Across a Clinical Cohort Study</title>
+              <defs>
+                <marker id="cp-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#3F5E52" stroke-width="1.2" />
+                </marker>
+              </defs>
+
+               <g fill="var(--paper)" stroke="var(--svg-stroke)" stroke-width="0.9">
+                <rect x="8" y="24" width="116" height="72" />
+                <rect x="145" y="24" width="116" height="72" />
+                <rect x="282" y="24" width="116" height="72" />
+                <rect x="419" y="24" width="116" height="72" />
+                 <rect x="556" y="24" width="116" height="72" stroke="var(--pine)" stroke-width="1.15" />
+              </g>
+
+              <g class="svg-flow-guide">
+                <line x1="124" y1="60" x2="141" y2="60" />
+                <line x1="261" y1="60" x2="278" y2="60" />
+                <line x1="398" y1="60" x2="415" y2="60" />
+                <line x1="535" y1="60" x2="552" y2="60" />
+              </g>
+              <g class="svg-flow-stream" marker-end="url(#cp-arr)">
+                <line x1="124" y1="60" x2="141" y2="60" />
+                <line x1="261" y1="60" x2="278" y2="60" />
+                <line x1="398" y1="60" x2="415" y2="60" />
+                <line x1="535" y1="60" x2="552" y2="60" />
+              </g>
+
+               <g font-family="JetBrains Mono, monospace" font-size="8.8" fill="var(--pine)">
+                <text x="18" y="42">ANCHOR 01</text>
+                <text x="155" y="42">ANCHOR 02</text>
+                <text x="292" y="42">ANCHOR 03</text>
+                <text x="429" y="42">ANCHOR 04</text>
+                <text x="566" y="42">ANCHOR 05</text>
+              </g>
+
+               <g font-family="Source Serif 4, Georgia, serif" font-size="12" fill="var(--svg-stroke)">
+                <text x="18" y="61">Unit &amp; Clean</text>
+                <text x="155" y="61">Guideline Check</text>
+                <text x="292" y="61">Dual R 4.6.2</text>
+                <text x="429" y="61">Bilingual Sync</text>
+                <text x="566" y="61">Safe Delivery</text>
+              </g>
+
+               <g font-family="JetBrains Mono, monospace" font-size="8.3" fill="var(--ink-muted)">
+                <text x="18" y="79">Dedup + Git</text>
+                <text x="155" y="79">Zotero + Packs</text>
+                <text x="292" y="79">95% CI + Table</text>
+                <text x="429" y="79">A ↔ B Anchors</text>
+                <text x="566" y="79">PHI Mail Gate</text>
+              </g>
+
+               <text x="340" y="118" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="var(--ink-muted)">EVERY ANCHOR NODE PRECIPITATES A GIT-VERSIONED INTERMEDIATE ASSET FOR REUSE &amp; HUMAN AUDIT</text>
+            </svg>
+          </figure>
+
+          <div class="prose">
+            <p data-en="Consider a heart failure follow-up table with multiple visits per patient. Before analysis, the study team confirms the inclusion criteria, checks the independent patient count, and prepares a patient-level table." data-zh="一张心衰随访表里，同一位患者可能有多条复诊记录。统计前，研究团队需要确认纳入条件，核查独立患者数，再整理出患者级表。">Consider a heart failure follow-up table with multiple visits per patient. Before analysis, the study team confirms the inclusion criteria, checks the independent patient count, and prepares a patient-level table.</p>
+          </div>
+
+          <div class="protocol-switcher">
+            <div class="protocol-tabs" role="tablist" aria-labelledby="working-modes-title">
+              <button type="button" id="guided-tab" role="tab" class="protocol-tab" aria-controls="guided-panel" aria-selected="true" data-protocol-view="guided" data-en="Guided Mode" data-zh="引导协同模式">Guided Mode</button>
+              <button type="button" id="copilot-tab" role="tab" class="protocol-tab" aria-controls="copilot-panel" aria-selected="false" tabindex="-1" data-protocol-view="copilot" data-en="Co-Pilot Approval" data-zh="医生把关模式">Co-Pilot Approval</button>
+              <button type="button" id="manual-tab" role="tab" class="protocol-tab" aria-controls="manual-panel" aria-selected="false" tabindex="-1" data-protocol-view="manual" data-en="Manual Mode" data-zh="纯手动模式">Manual Mode</button>
+            </div>
+
+            <div id="guided-panel" class="protocol-body" role="tabpanel" aria-labelledby="guided-tab" tabindex="0">
+              <h3 data-en="ClinSaber guides the work" data-zh="ClinSaber 主动引导下一步">ClinSaber guides the work</h3>
+              <div class="prose">
+                <p data-en="After import, ClinSaber flags repeat visits, guides the clinician through choosing a patient identifier, and saves a cleaned patient-level table. The clinician reviews the patient count and the result before moving on to analysis." data-zh="导入后，ClinSaber 提示重复复诊，引导医生选定患者标识并保存清洗后的患者级表。医生核对人数和清洗结果后，再进入统计分析。">After import, ClinSaber flags repeat visits, guides the clinician through choosing a patient identifier, and saves a cleaned patient-level table. The clinician reviews the patient count and the result before moving on to analysis.</p>
+              </div>
+            </div>
+            <div id="copilot-panel" class="protocol-body" role="tabpanel" aria-labelledby="copilot-tab" tabindex="0" hidden>
+              <h3 data-en="The clinician approves changes to the inclusion criteria" data-zh="修改纳入条件前由医生确认">The clinician approves changes to the inclusion criteria</h3>
+              <div class="prose">
+                <p data-en="To change the study's inclusion criteria, ClinSaber shows the proposed filters. The clinician checks who would be included and decides whether to apply the change to the project table." data-zh="需要调整纳入条件时，ClinSaber 先展示拟修改的筛选条件。医生核对纳入范围，确认后才把改动应用到课题表。">To change the study's inclusion criteria, ClinSaber shows the proposed filters. The clinician checks who would be included and decides whether to apply the change to the project table.</p>
+              </div>
+            </div>
+            <div id="manual-panel" class="protocol-body" role="tabpanel" aria-labelledby="manual-tab" tabindex="0" hidden>
+              <h3 data-en="The clinician runs each step" data-zh="医生自行操作">The clinician runs each step</h3>
+              <div class="prose">
+                <p data-en="The clinician sets inclusion criteria in the Data workspace, selects the patient identifier, and saves a patient-level table. They then choose which analysis to run in the Statistics workspace." data-zh="医生在数据库设置纳入条件、选定患者标识并保存患者级表，再到统计分析工作空间选择要运行的分析。">The clinician sets inclusion criteria in the Data workspace, selects the patient identifier, and saves a patient-level table. They then choose which analysis to run in the Statistics workspace.</p>
+              </div>
+            </div>
+            <p class="protocol-location" data-en="In the workstation, use Permissions &amp; Collaboration Mode next to the message box to switch modes." data-zh="在工作站里，通过对话框旁的「执行权限与协同模式」切换。">In the workstation, use Permissions &amp; Collaboration Mode next to the message box to switch modes.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <div class="folio-wrap colophon-inner">
+      <div>
+        <strong style="color:var(--ink-title);font-weight:500">ClinSaber</strong>
+        <span> · PandaMed</span>
+        <span data-en=" · For academic research use only (not for clinical diagnosis)" data-zh=" · 仅供学术科研使用（非临床诊断医疗器械）"> · For academic research use only (not for clinical diagnosis)</span>
+      </div>
+      <div class="colophon-links">
+        <a class="link-pine" href="./index.html" data-en="← Overview &amp; Evolution" data-zh="← 总览与演进">← Overview &amp; Evolution</a>
+        <a class="link-pine" href="./workspaces.html" data-en="Next: Six Workspaces →" data-zh="下一章：六大工作空间 →">Next: Six Workspaces →</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js?v=20261218h"></script>
+</body>
+</html>

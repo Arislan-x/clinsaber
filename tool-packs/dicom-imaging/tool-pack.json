@@ -1,0 +1,27 @@
+{
+  "id": "dicom-imaging",
+  "toolKey": "dicom",
+  "version": "1.0.0",
+  "author": "ClinSaber Core Imaging Group",
+  "modality": "DICOM Medical Imaging",
+  "name": {
+    "zh": "DICOM 医学影像阅片与定量工作台",
+    "en": "DICOM Medical Imaging Reader & Radiomics Bench"
+  },
+  "description": {
+    "zh": "原生解析本机 .dcm (DICOM Part 10) CT/MRI 序列，支持实时窗宽窗位 (WW/WL) 调窗、多层切片浏览、物理毫米卡尺测量、RECIST 1.1 / RANO 疗效评估与一阶影像组学特征落库。",
+    "en": "Native local DICOM Part 10 (.dcm) CT/MRI reader with real-time Window/Level presets, multi-slice scrubbing, physical mm caliper measurement, RECIST 1.1 / RANO response calculation, and first-order radiomics precipitation."
+  },
+  "acceptedFormats": [".dcm"],
+  "capabilities": ["read", "process", "window_level", "mm_caliper", "recist_rano", "schema_only"],
+  "narrowWaist": {
+    "specimenField": "影像切片记录ID",
+    "patientKeyField": "患者假名ID",
+    "privacyMode": "schema_only",
+    "outputs": ["前景均值_HU", "前景标准差_HU", "P90强度_HU", "纹理香农熵_bits", "高密度强化面积_mm2", "靶病灶长径_mm"]
+  },
+  "connector": {
+    "type": "builtin_bridge",
+    "bridge": "dicom"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "qupath-cell-morphometry",
+  "version": "1.0.0",
+  "author": "Community Reference Template",
+  "modality": "QuPath / CellProfiler Single-Cell TSV",
+  "name": {
+    "zh": "QuPath / CellProfiler 细胞形态学聚合器（社区样板包）",
+    "en": "QuPath / CellProfiler Cell Morphometry Aggregator (Community Pack)"
+  },
+  "description": {
+    "zh": "零核心代码侵入的社区工具包样板：解析 QuPath 或 CellProfiler 导出的单细胞/ROI 检测 TSV/CSV 文本，按切片与独立患者自动聚合核面积、圆度与阳性细胞百分比并按 schema_only 落库。",
+    "en": "Zero-core-edit reference community Tool-Pack: aggregates QuPath/CellProfiler cell detection TSV/CSV tables into slide- and patient-level nuclear area, circularity, and positive cell percentage under schema_only."
+  },
+  "acceptedFormats": [".tsv", ".csv", ".txt"],
+  "capabilities": ["process", "zero_core_code_ui", "schema_only"],
+  "narrowWaist": {
+    "specimenField": "Image_ROI_ID",
+    "patientKeyField": "Patient_Key",
+    "privacyMode": "schema_only",
+    "outputs": ["Detected_Cells_n", "Mean_Nucleus_Area_um2", "Mean_Circularity", "DAB_Positive_Cell_Pct"]
+  },
+  "parameters": [
+    {
+      "name": "positiveThresholdOd",
+      "label": { "zh": "DAB 阳性光密度阈值", "en": "DAB Positive OD Threshold" },
+      "type": "number",
+      "default": 0.22
+    },
+    {
+      "name": "tsvContent",
+      "label": { "zh": "粘贴 QuPath 检测表 TSV/CSV（留空则运行内置 8-ROI 多切片示例）", "en": "Paste QuPath Detection TSV/CSV (leave blank for built-in 8-ROI multi-slide sample)" },
+      "type": "textarea",
+      "default": ""
+    }
+  ],
+  "connector": {
+    "type": "local_script",
+    "runtime": "node",
+    "entry": "worker.mjs"
+  }
+}

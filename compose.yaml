@@ -1,0 +1,14 @@
+services:
+  baserow:
+    image: docker.1ms.run/baserow/baserow@sha256:304bebe22bf4c66d96d11bb746727492fa91637bd6deb807b2ef464f071c215c
+    container_name: clinsaber-baserow
+    environment:
+      BASEROW_PUBLIC_URL: http://127.0.0.1:8320
+    ports:
+      - "127.0.0.1:8320:80"
+    volumes:
+      - clinsaber_baserow_data:/baserow/data
+    restart: unless-stopped
+volumes:
+  clinsaber_baserow_data:
+    external: true

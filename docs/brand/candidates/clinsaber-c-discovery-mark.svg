@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112" role="img" aria-labelledby="title">
+  <title id="title">ClinSaber</title>
+  <g fill="#3F5E52">
+    <g transform="translate(.1 -3)">
+      <path d="M5 21
+               C18 14 43.5 19 55.5 32
+               C53.8 43.5 48.8 48.4 32 50.6
+               C50.4 53.8 54 59 54.8 78
+               L55.5 99.8
+               C45.7 88.8 21.4 81.7 5 88.5 Z"/>
+      <path d="M107 21
+               C94 14 68.5 19 56.5 32
+               C58.2 43.5 63.2 48.4 80 50.6
+               C61.6 53.8 58 59 57.2 78
+               L56.5 99.8
+               C66.3 88.8 90.6 81.7 107 88.5 Z"/>
+    </g>
+  </g>
+</svg>

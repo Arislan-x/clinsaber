@@ -1,0 +1,218 @@
+{
+  "id": "cardiology-hf-echo-pgx",
+  "name": "心血管内科：心衰超声影像分型、四联用药安全与 CYP2C19 药物基因组核验包",
+  "nameEn": "Cardiology Heart Failure Echocardiography, GDMT Safety & CYP2C19 Pharmacogenomics Pack",
+  "specialty": "Cardiology & Pharmacogenomics",
+  "modalities": ["Echocardiography Imaging", "Clinical Notes & Renal Labs", "CYP2C19 Genetic Panel"],
+  "version": "1.1.0",
+  "guidelines": [
+    "2022 AHA/ACC/HFSA Guideline for the Management of Heart Failure",
+    "2023 ESC Guidelines for Acute Coronary Syndromes & Heart Failure",
+    "CPIC Guideline for CYP2C19 Genotype and Clopidogrel Therapy (2022)"
+  ],
+  "triggerFields": [
+    "echo_lvef_pct",
+    "hf_phenotype",
+    "cyp2c19_genotype",
+    "cyp2c19_metabolizer",
+    "antiplatelet_agent",
+    "mra_prescribed"
+  ],
+  "rules": [
+    {
+      "id": "cardio-echo-lvef-required",
+      "domain": "心脏超声 LVEF 定量完备性",
+      "domainEn": "Baseline Echocardiography LVEF Completeness",
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-1",
+      "evidenceTier": "in_use",
+      "condition": "Quantitative baseline LVEF (%) on transthoracic echocardiography is required to classify HFrEF (<=40%), HFmrEF (41-49%), or HFpEF (>=50%)."
+    },
+    {
+      "id": "cardio-hfref-phenotype-conflict",
+      "domain": "超声射血分数与心衰分型一致性",
+      "domainEn": "Echocardiographic LVEF vs. HF Phenotype Concordance",
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-2",
+      "evidenceTier": "in_use",
+      "condition": "Patients with LVEF <= 40% meet HFrEF diagnostic criteria and must not be coded as HFpEF."
+    },
+    {
+      "id": "cardio-mra-hyperkalemia-safety",
+      "domain": "肾功能/血钾与 MRA 用药安全红线",
+      "domainEn": "Hyperkalemia & Renal Contraindication Check for MRA",
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-mra-1",
+      "evidenceTier": "in_use",
+      "condition": "Mineralocorticoid receptor antagonists (spironolactone/eplerenone) are contraindicated when baseline serum potassium >= 5.5 mmol/L."
+    },
+    {
+      "id": "cardio-cyp2c19-clopidogrel-lof",
+      "domain": "CYP2C19 基因分型与抗血小板药物匹配",
+      "domainEn": "CYP2C19 Loss-of-Function Clopidogrel Resistance Gate",
+      "paperId": "cpic-cyp2c19-2022",
+      "claimId": "c-cpic-1",
+      "evidenceTier": "in_use",
+      "condition": "CYP2C19 poor metabolizers (*2/*2, *2/*3) have significantly reduced active clopidogrel metabolite formation after PCI/ACS and require alternative P2Y12 inhibition (ticagrelor or prasugrel)."
+    }
+  ],
+  "declarativeClauses": [
+    {
+      "id": "clause-missing-lvef",
+      "domain": "Baseline Echocardiography LVEF Completeness",
+      "state": "UNKNOWN_NOT_TESTED",
+      "requiredFields": ["echo_lvef_pct"],
+      "when": [{ "field": "echo_lvef_pct", "op": "absent" }],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-1",
+      "evidenceTier": "in_use",
+      "detail": "Missing baseline echocardiographic left ventricular ejection fraction (echo_lvef_pct); unable to classify HFrEF, HFmrEF, or HFpEF per 2022 AHA/ACC/HFSA criteria."
+    },
+    {
+      "id": "clause-lvef-hfpef-conflict",
+      "domain": "Echocardiographic LVEF vs. HF Phenotype Conflict",
+      "state": "CONFLICTING_EVIDENCE",
+      "requiredFields": ["echo_lvef_pct", "hf_phenotype"],
+      "when": [
+        { "field": "echo_lvef_pct", "op": "present" },
+        { "field": "echo_lvef_pct", "op": "lte", "value": 40 },
+        { "field": "hf_phenotype", "op": "eq", "value": "HFpEF" }
+      ],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-2",
+      "evidenceTier": "in_use",
+      "detail": "Quantitative echocardiographic LVEF = {echo_lvef_pct}% (<= 40%, meeting HFrEF diagnostic criteria), conflicting with recorded clinical phenotype '{hf_phenotype}'."
+    },
+    {
+      "id": "clause-mra-hyperkalemia",
+      "domain": "Hyperkalemia Contraindication vs. MRA Prescription",
+      "state": "CONFLICTING_EVIDENCE",
+      "requiredFields": ["serum_potassium_mmol", "mra_prescribed"],
+      "when": [
+        { "field": "serum_potassium_mmol", "op": "gte", "value": 5.5 },
+        { "field": "mra_prescribed", "op": "eq", "value": "Yes" }
+      ],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-mra-1",
+      "evidenceTier": "in_use",
+      "detail": "Baseline serum potassium {serum_potassium_mmol} mmol/L (>= 5.5 mmol/L) with active MRA prescription (mra_prescribed = Yes) violates AHA/ACC hyperkalemia safety threshold."
+    },
+    {
+      "id": "clause-cyp2c19-clopidogrel",
+      "domain": "CYP2C19 Pharmacogenomic Antiplatelet Conflict",
+      "state": "CONFLICTING_EVIDENCE",
+      "requiredFields": ["cyp2c19_metabolizer", "antiplatelet_agent"],
+      "when": [
+        { "anyOf": [
+          { "field": "cyp2c19_metabolizer", "op": "in", "value": ["Poor", "Poor metabolizer", "Poor Metabolizer", "CYP2C19 poor metabolizer", "PM", "慢代谢", "慢代谢型", "慢代谢者", "*2/*2", "*2/*3", "*3/*3"] },
+          { "field": "cyp2c19_genotype", "op": "in", "value": ["*2/*2", "*2/*3", "*3/*3"] }
+        ] },
+        { "field": "antiplatelet_agent", "op": "in", "value": ["Clopidogrel", "氯吡格雷", "硫酸氢氯吡格雷", "波立维", "Plavix"] }
+      ],
+      "paperId": "cpic-cyp2c19-2022",
+      "claimId": "c-cpic-1",
+      "evidenceTier": "in_use",
+      "detail": "CYP2C19 loss-of-function poor metabolizer ({cyp2c19_metabolizer} / {cyp2c19_genotype}) prescribed Clopidogrel; CPIC 2022 guideline recommends switching to ticagrelor or prasugrel."
+    },
+    {
+      "id": "clause-cyp2c19-intermediate-clopidogrel",
+      "domain": "CYP2C19 Intermediate Metabolizer Clopidogrel QC",
+      "state": "INDETERMINATE_QC",
+      "requiredFields": ["cyp2c19_metabolizer", "antiplatelet_agent"],
+      "when": [
+        { "anyOf": [
+          { "field": "cyp2c19_metabolizer", "op": "in", "value": ["Intermediate", "Intermediate metabolizer", "Intermediate Metabolizer", "CYP2C19 intermediate metabolizer", "IM", "中间代谢", "中间代谢型", "中间代谢者", "*1/*2", "*1/*3", "*2/*17", "*3/*17"] },
+          { "field": "cyp2c19_genotype", "op": "in", "value": ["*1/*2", "*1/*3", "*2/*17", "*3/*17"] }
+        ] },
+        { "field": "antiplatelet_agent", "op": "in", "value": ["Clopidogrel", "氯吡格雷", "硫酸氢氯吡格雷", "波立维", "Plavix"] }
+      ],
+      "paperId": "cpic-cyp2c19-2022",
+      "claimId": "c-cpic-1",
+      "evidenceTier": "in_use",
+      "detail": "CYP2C19 intermediate metabolizer ({cyp2c19_metabolizer} / {cyp2c19_genotype}) on Clopidogrel; CPIC 2022 advises against standard-dose clopidogrel in ACS/PCI because of reduced active metabolite formation — review indication and consider an alternative P2Y12 inhibitor."
+    },
+    {
+      "id": "clause-hfmref-borderline-qc",
+      "domain": "HFmrEF Borderline Ejection Fraction QC (41-49%)",
+      "state": "INDETERMINATE_QC",
+      "requiredFields": ["echo_lvef_pct", "hf_phenotype"],
+      "when": [
+        { "field": "echo_lvef_pct", "op": "gte", "value": 41 },
+        { "field": "echo_lvef_pct", "op": "lte", "value": 49 },
+        { "field": "hf_phenotype", "op": "eq", "value": "HFmrEF" }
+      ],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-2",
+      "evidenceTier": "exploratory",
+      "detail": "LVEF = {echo_lvef_pct}% falls within the 41-49% borderline range (HFmrEF); correlate with longitudinal echocardiography and serial NT-proBNP trajectory."
+    },
+    {
+      "id": "clause-cardio-lvef-hfref-supported",
+      "domain": "LVEF <-> HFrEF Phenotype Concordance",
+      "state": "SUPPORTED",
+      "requiredFields": ["echo_lvef_pct", "hf_phenotype"],
+      "when": [
+        { "field": "echo_lvef_pct", "op": "present" },
+        { "field": "echo_lvef_pct", "op": "lte", "value": 40 },
+        { "field": "hf_phenotype", "op": "eq", "value": "HFrEF" }
+      ],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-2",
+      "evidenceTier": "in_use",
+      "detail": "Quantitative echocardiographic LVEF = {echo_lvef_pct}% (<= 40%) is concordant with the recorded HFrEF classification."
+    },
+    {
+      "id": "clause-cardio-lvef-hfpef-supported",
+      "domain": "LVEF <-> HFpEF Phenotype Concordance",
+      "state": "SUPPORTED",
+      "requiredFields": ["echo_lvef_pct", "hf_phenotype"],
+      "when": [
+        { "field": "echo_lvef_pct", "op": "present" },
+        { "field": "echo_lvef_pct", "op": "gte", "value": 50 },
+        { "field": "hf_phenotype", "op": "eq", "value": "HFpEF" }
+      ],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-2",
+      "evidenceTier": "in_use",
+      "detail": "Quantitative echocardiographic LVEF = {echo_lvef_pct}% (>= 50%) is concordant with the recorded HFpEF classification."
+    },
+    {
+      "id": "clause-cardio-potassium-mra-safety-supported",
+      "domain": "Potassium Safety Gate for MRA Therapy",
+      "state": "SUPPORTED",
+      "requiredFields": ["serum_potassium_mmol", "mra_prescribed"],
+      "when": [
+        { "field": "serum_potassium_mmol", "op": "present" },
+        { "field": "serum_potassium_mmol", "op": "lt", "value": 5.5 },
+        { "field": "mra_prescribed", "op": "eq", "value": "Yes" }
+      ],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-mra-1",
+      "evidenceTier": "in_use",
+      "detail": "Baseline serum potassium {serum_potassium_mmol} mmol/L (< 5.5 mmol/L) is below the AHA/ACC hyperkalemia safety threshold for MRA therapy."
+    },
+    {
+      "id": "clause-cardio-cyp2c19-supported",
+      "domain": "CYP2C19-guided Antiplatelet Concordance",
+      "state": "SUPPORTED",
+      "requiredFields": ["cyp2c19_metabolizer", "antiplatelet_agent"],
+      "when": [
+        { "field": "cyp2c19_metabolizer", "op": "present" },
+        { "field": "antiplatelet_agent", "op": "present" },
+        { "anyOf": [
+          {
+            "allOf": [
+              { "field": "cyp2c19_metabolizer", "op": "in", "value": ["Normal", "Normal metabolizer", "Normal Metabolizer", "NM", "Extensive", "Extensive metabolizer", "EM", "Rapid", "Rapid metabolizer", "RM", "Ultrarapid", "Ultra-rapid", "Ultrarapid metabolizer", "UM", "正常代谢", "正常代谢型", "快代谢", "快代谢型", "超快代谢", "超快代谢型", "*1/*1", "*1/*17", "*17/*17"] },
+              { "not": [{ "field": "cyp2c19_genotype", "op": "in", "value": ["*2/*2", "*2/*3", "*3/*3", "*1/*2", "*1/*3", "*2/*17", "*3/*17"] }] }
+            ]
+          },
+          { "field": "antiplatelet_agent", "op": "in", "value": ["Ticagrelor", "Prasugrel", "Cangrelor", "替格瑞洛", "普拉格雷", "坎格雷洛", "倍林达"] }
+        ] }
+      ],
+      "paperId": "cpic-cyp2c19-2022",
+      "claimId": "c-cpic-1",
+      "evidenceTier": "in_use",
+      "detail": "CYP2C19 metabolizer status ({cyp2c19_metabolizer}, {cyp2c19_genotype}) and antiplatelet choice ({antiplatelet_agent}) are concordant with CPIC 2022 selection guidance (no loss-of-function/standard-dose clopidogrel mismatch detected)."
+    }
+  ]
+}
