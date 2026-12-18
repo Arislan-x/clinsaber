@@ -1,0 +1,110 @@
+{
+  "id": "neuro-oncology-cns5",
+  "name": "成人弥漫性胶质瘤整合诊断与随访核验包 (WHO CNS5 / cIMPACT-NOW / RANO)",
+  "nameEn": "Neuro-Oncology Integrated Diagnosis & RANO Pack (WHO CNS5)",
+  "specialty": "Neuro-Oncology",
+  "version": "1.1.0",
+  "guidelines": [
+    "WHO Classification of CNS Tumours, 5th Edition (2021)",
+    "cIMPACT-NOW Updates 3 & 5",
+    "Capper et al. Nature 2018 DNA Methylation Classifier",
+    "RANO Working Group Response Criteria"
+  ],
+  "triggerFields": [
+    "idh_status",
+    "codel_1p19q",
+    "cdkn2a_del",
+    "calibrated_score",
+    "methylation_class",
+    "致病性变异（DNA）",
+    "能否入组IDH突变DMMR队列",
+    "能否入组POLE队列"
+  ],
+  "fallbackFields": [
+    "idh_status",
+    "codel_1p19q",
+    "cdkn2a_del",
+    "mgmt_methylation",
+    "tert_promoter",
+    "egfr_amp",
+    "chr7_gain_chr10_loss",
+    "calibrated_score",
+    "methylation_class",
+    "concordance",
+    "hist_diagnosis",
+    "who_cns5_diagnosis",
+    "who_grade",
+    "dna_variants",
+    "致病性变异（DNA）",
+    "甲基化谱报告"
+  ],
+  "notes": "执行说明：本包的 rules[] 仅为文献出处/阈值描述性元数据，server/verifier.mjs 不会读取它；真正的可执行判据来自 triggerFields（表结构自动匹配）、fallbackFields（无主触发字段时的兜底匹配，避免规则包套用到非神经肿瘤表）、thresholds（下方数值阈值）以及由 runNeuroOncologyPack() 承载的硬编码多条件分支。修改 rules[] 不会改变任何核验结论。",
+  "thresholds": {
+    "methylationHighConfidence": 0.9,
+    "ranoPseudoprogressionWindowMonths": 3.5,
+    "poleHypermutationTmb": 50,
+    "poleTypicalHypermutationTmb": 100
+  },
+  "rules": [
+    {
+      "id": "cns5-idh-primary",
+      "domain": "分子分型核心项",
+      "domainEn": "Primary IDH Molecular Subtyping",
+      "module": "who_cns5_molecular",
+      "paperId": "who-cns",
+      "claimId": "c-who-1",
+      "evidenceTier": "in_use",
+      "condition": "Requires IDH1/2 status for adult-type diffuse glioma lineage assignment; IDH-mutant + 1p/19q-codeleted defines oligodendroglioma."
+    },
+    {
+      "id": "cns5-cdkn2a-homdel-grade4",
+      "domain": "CDKN2A/B 分子升级判据",
+      "domainEn": "CDKN2A/B Homozygous Deletion WHO Grade 4 Upgrade",
+      "module": "who_cns5_molecular",
+      "paperId": "cimpact-now-5",
+      "claimId": "c-ci5-1",
+      "evidenceTier": "in_use",
+      "condition": "IDH-mutant, 1p/19q non-codeleted astrocytoma with CDKN2A/B homozygous deletion must be graded CNS WHO Grade 4 regardless of microvascular proliferation or necrosis."
+    },
+    {
+      "id": "cns5-idhwt-molecular-gbm",
+      "domain": "分子 GBM 判据 (cIMPACT-NOW 3)",
+      "domainEn": "IDH-Wildtype Molecular Glioblastoma Criteria",
+      "module": "who_cns5_molecular",
+      "paperId": "cimpact-now-3",
+      "claimId": "c-ci3-1",
+      "evidenceTier": "in_use",
+      "condition": "Adult IDH-wildtype diffuse astrocytic glioma with TERT promoter mutation, EGFR amplification, or +7/-10 chromosome copy-number change warrants CNS WHO Grade 4."
+    },
+    {
+      "id": "cns5-methylation-borderline-qc",
+      "domain": "甲基化灰区分值质控 (0.50–0.89)",
+      "domainEn": "DNA Methylation Calibrated Score Borderline QC",
+      "module": "methylation_classifier",
+      "paperId": "methylation-borderline-exploratory",
+      "claimId": "c-exp-1",
+      "evidenceTier": "exploratory",
+      "condition": "Calibrated classifier score < 0.90 falls in borderline QC zone requiring tumor purity review and orthogonal CNV/sequencing confirmation."
+    },
+    {
+      "id": "rano-early-pseudoprogression",
+      "domain": "RANO 早期进展假阳性核查",
+      "domainEn": "RANO Early Pseudoprogression Window Check",
+      "module": "rano_followup",
+      "paperId": "rano",
+      "claimId": "c-rano-1",
+      "evidenceTier": "in_use",
+      "condition": "Progression events recorded within <= 3.5 months (12 weeks) post-radiotherapy require confirmation to exclude treatment-related pseudoprogression."
+    },
+    {
+      "id": "hypermutated-dmmr-pole",
+      "domain": "dMMR / POLE 超突变正交核验",
+      "domainEn": "Hypermutated dMMR / POLE Exonuclease Orthogonal Check",
+      "module": "hypermutated_glioma",
+      "paperId": "who-cns",
+      "claimId": "c-who-2",
+      "evidenceTier": "exploratory",
+      "condition": "Orthogonal concordance across IDH IHC vs NGS, MMR deficiency, POLE exonuclease hotspot variants, and quantitative TMB (mut/Mb)."
+    }
+  ]
+}

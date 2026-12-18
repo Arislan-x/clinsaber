@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#F8F6F1" />
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg?v=20261213-icon-gloss" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./assets/brand/favicon.png?v=20261213-icon-gloss" />
+  <link rel="alternate icon" href="./assets/brand/favicon.ico?v=20261213-icon-gloss" />
+  <meta name="description" content="Tour ClinSaber's Six Connected Workspaces—Data, Literature & Zotero, R 4.6.2 Statistics, Bilingual Manuscript Studio, Evidence Browser, and Specialist Tools—with live workstation screenshots." />
+  <title>Six Workspaces — ClinSaber Monograph</title>
+  <link rel="stylesheet" href="./styles.css?v=20261218h" />
+</head>
+<body data-title-en="Six Workspaces — ClinSaber Monograph" data-title-zh="六大工作空间 — ClinSaber 实机全览">
+  <a class="skip-link" href="#main-folio" data-en="Skip to main content" data-zh="跳至正文内容">Skip to main content</a>
+
+  <header class="masthead">
+    <div class="folio-wrap masthead-inner">
+      <a class="brand-mark" href="./index.html" aria-label="ClinSaber">
+        <svg class="brand-glyph" viewBox="8 5 48 54" aria-hidden="true">
+          <path fill="#1D5242" d="M 12.6 17.7 L 29.4 8.0 Q 32.0 6.5 34.6 8.0 L 51.4 17.7 Q 54.0 19.2 54.0 22.2 L 54.0 41.8 Q 54.0 44.8 51.4 46.3 L 41.13 52.23 L 44.0 35.0 L 33.25 16.01 L 33.25 30.68 A 4.5 4.5 0 0 0 30.75 30.68 L 30.75 16.01 L 20.0 35.0 L 22.87 52.23 L 12.6 46.3 Q 10.0 44.8 10.0 41.8 L 10.0 22.2 Q 10.0 19.2 12.6 17.7 Z" />
+          <circle fill="#C98E17" cx="32" cy="35" r="4.5" />
+        </svg>
+        <span class="brand-word-group">
+          <span class="brand-word">ClinSaber</span>
+          <span class="brand-edition">ACRI · V1.0</span>
+        </span>
+      </a>
+
+      <nav class="masthead-nav" aria-label="Primary navigation">
+        <a href="./index.html" data-en="Overview &amp; Evolution" data-zh="总览与演进">Overview &amp; Evolution</a>
+        <a href="./acri.html" data-en="ACRI Paradigm" data-zh="ACRI 理念">ACRI Paradigm</a>
+        <a href="./workspaces.html" aria-current="page" data-en="Six Workspaces" data-zh="六大工作空间">Six Workspaces</a>
+        <a href="./ecosystem.html" data-en="Tool Ecosystem" data-zh="工具生态">Tool Ecosystem</a>
+        <a href="./evaluation.html" data-en="Empirical Evaluation" data-zh="实证评测">Empirical Evaluation</a>
+        <a href="./guide.html" data-en="User Guide" data-zh="使用教程">User Guide</a>
+        <a href="./about.html" data-en="About &amp; Team" data-zh="关于我们">About &amp; Team</a>
+      </nav>
+
+      <button type="button" id="lang-toggle" class="lang-switch"><span class="lang-opt" lang="zh-CN">中文</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt is-active" lang="en">EN</span></button>
+    </div>
+  </header>
+
+  <main id="main-folio">
+    <!-- =====================================================================
+         FIRST VIEWPORT: Six Active Workspaces, Not Passive File Folders
+         ===================================================================== -->
+    <section class="hero-spread">
+      <div class="folio-wrap hero-grid">
+        <div class="hero-thesis">
+          <span class="eyebrow" data-en="SIX DEDICATED WORKSPACES · ONE UNIFIED LINEAGE" data-zh="六大专属工作空间 · 同一条可追溯数据链">SIX DEDICATED WORKSPACES · ONE UNIFIED LINEAGE</span>
+
+          <h1 data-en="Not passive storage folders—six active workspaces wired together." data-zh="不是静态堆放文件的“资源库”，而是六个实时联动的工作空间。">Not passive storage folders—six active workspaces wired together.</h1>
+
+          <div class="prose">
+            <p data-en="Clinical research breaks down whenever data cleaning, reference management, statistical plotting, and writing happen in isolated apps. ClinSaber wires six dedicated workspaces into one dependency graph: edit an inclusion rule in the Data Workspace, and downstream R analyses and bound auto-lineage manuscript blocks immediately flag as stale (with HTTP 409 blocking stale export until explicit recomputation and sync, without silently overwriting your free-written prose)." data-zh="临床科研之所以繁琐易错，根源在于洗表、管文献、跑统计和写论文分散在孤立软件里。ClinSaber 将六大专属空间连入同一张血缘依赖图：修改一条纳排规则，下游 R 分析与已绑定的统计文稿模块即刻标记为过期（在显式重算同步前由 HTTP 409 拦截导出，不会静默篡改手写自由正文）。">Clinical research breaks down whenever data cleaning, reference management, statistical plotting, and writing happen in isolated apps. ClinSaber wires six dedicated workspaces into one dependency graph: edit an inclusion rule in the Data Workspace, and downstream R analyses and bound auto-lineage manuscript blocks immediately flag as stale (with HTTP 409 blocking stale export until explicit recomputation and sync, without silently overwriting your free-written prose).</p>
+          </div>
+
+          <div class="action-row">
+            <a class="btn-ink" href="#ws-nav" data-en="Inspect Workspace Screenshots" data-zh="逐一查看实机界面截图">Inspect Workspace Screenshots</a>
+            <a class="link-pine" href="./evaluation.html">
+              <span data-en="See Verification &amp; Autonomy Scope" data-zh="查看架构验证与自主边界">See Verification &amp; Autonomy Scope</span>
+              <span class="arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        <figure class="hero-diagram-col">
+          <!-- Transparent Hairline SVG: Six-Workspace Interconnected Topology with Live Flowing Data Streams -->
+          <svg class="svg-plate" viewBox="0 0 620 374" role="img" aria-labelledby="ws-svg-title">
+            <title id="ws-svg-title">Animated Bidirectional Data Lineage Across ClinSaber's Six Workspaces</title>
+            <defs>
+              <marker id="ws-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#3F5E52" stroke-width="1.35" />
+              </marker>
+            </defs>
+
+            <!-- Base Hairline Conduit Tracks (Planar Zero-Crossing Topology) -->
+            <g class="svg-flow-guide">
+              <!-- WS 05 Browser -> WS 02 Literature -->
+              <path id="flow-05-02" d="M 436 78 L 407 78" />
+              <!-- WS 01 Data -> WS 03 Statistics -->
+              <path id="flow-01-03" d="M 92 120 L 92 197" />
+              <!-- WS 03 Statistics -> WS 01 Data (Derived Summary Table Precipitation) -->
+              <path id="flow-03-01" d="M 152 202 L 152 125" />
+              <!-- WS 02 Literature -> WS 04 Manuscript (CiteKeys & Claims) -->
+              <path id="flow-02-04" d="M 294 120 L 294 197" />
+              <!-- WS 02 Literature -> WS 06 Specialist Tools (Explicit Guideline Claims) -->
+              <path id="flow-02-06" d="M 356 120 L 356 160 L 496 160 L 496 197" />
+              <!-- WS 03 Statistics -> WS 04 Manuscript (Dual Stats & Vector Plots) -->
+              <path id="flow-03-04" d="M 204 244 L 227 244" />
+              <!-- WS 04 Manuscript -> WS 06 Specialist Tools (PHI-Gated Mail & Compiler) -->
+              <path id="flow-04-06" d="M 402 244 L 431 244" />
+              <!-- WS 06 Specialist Tools -> WS 01 Data (Closed-Loop Verified Table Return Rail) -->
+              <path id="flow-06-01" d="M 522 286 L 522 324 L 14 324 L 14 78 L 31 78" />
+            </g>
+
+            <!-- Animated Flowing Data-Lineage Streams -->
+            <g marker-end="url(#ws-arr)">
+              <path class="svg-flow-stream" d="M 436 78 L 407 78" />
+              <path class="svg-flow-stream" d="M 92 120 L 92 197" />
+              <path class="svg-flow-return" d="M 152 202 L 152 125" />
+              <path class="svg-flow-stream" d="M 294 120 L 294 197" />
+              <path class="svg-flow-stream" d="M 356 120 L 356 160 L 496 160 L 496 197" />
+              <path class="svg-flow-stream" d="M 204 244 L 227 244" />
+              <path class="svg-flow-stream" d="M 402 244 L 431 244" />
+              <path class="svg-flow-return" d="M 522 286 L 522 324 L 14 324 L 14 78 L 31 78" />
+            </g>
+
+            <!-- Traveling Data-Packet Pulses Along Core Closed Loops -->
+            <circle class="svg-flow-dot" r="2.4">
+              <animateMotion dur="2.2s" repeatCount="indefinite" path="M 92 120 L 92 197" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.4">
+              <animateMotion dur="2.4s" begin="-0.6s" repeatCount="indefinite" path="M 152 202 L 152 125" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.4">
+              <animateMotion dur="2.1s" begin="-0.3s" repeatCount="indefinite" path="M 436 78 L 407 78" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.4">
+              <animateMotion dur="2.3s" begin="-0.8s" repeatCount="indefinite" path="M 294 120 L 294 197" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.4">
+              <animateMotion dur="2.8s" begin="-0.4s" repeatCount="indefinite" path="M 356 120 L 356 160 L 496 160 L 496 197" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.6">
+              <animateMotion dur="4.8s" repeatCount="indefinite" path="M 522 286 L 522 324 L 14 324 L 14 78 L 31 78" />
+            </circle>
+
+            <!-- Top Row: WS 01 Data, WS 02 Literature, WS 05 Browser -->
+            <a href="#ws-01" style="cursor:pointer">
+              <rect x="36" y="36" width="168" height="84" fill="#F8F6F1" stroke="#3F5E52" stroke-width="1.25" />
+              <text x="48" y="58" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">WORKSPACE 01</text>
+              <text x="48" y="80" font-family="Source Serif 4, Georgia, serif" font-size="14" fill="#1C221F">Data Workspace</text>
+              <text x="48" y="100" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#5E6661">Shared root + Project tables</text>
+            </a>
+
+            <a href="#ws-02" style="cursor:pointer">
+              <rect x="234" y="36" width="168" height="84" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.95" />
+              <text x="246" y="58" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">WORKSPACE 02</text>
+              <text x="246" y="80" font-family="Source Serif 4, Georgia, serif" font-size="14" fill="#1C221F">Literature &amp; Zotero</text>
+              <text x="246" y="100" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#5E6661">CiteKey · Abstract · Claims</text>
+            </a>
+
+            <a href="#ws-05" style="cursor:pointer">
+              <rect x="436" y="36" width="168" height="84" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.95" />
+              <text x="448" y="58" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">WORKSPACE 05</text>
+              <text x="448" y="80" font-family="Source Serif 4, Georgia, serif" font-size="14" fill="#1C221F">Evidence Browser</text>
+              <text x="448" y="100" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#5E6661">ClinicalTrials · PubMed/DOI</text>
+            </a>
+
+            <!-- Bottom Row: WS 03 Statistics, WS 04 Manuscript, WS 06 Specialist Tools -->
+            <a href="#ws-03" style="cursor:pointer">
+              <rect x="36" y="202" width="168" height="84" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.95" />
+              <text x="48" y="224" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">WORKSPACE 03</text>
+              <text x="48" y="246" font-family="Source Serif 4, Georgia, serif" font-size="14" fill="#1C221F">R 4.6.2 Statistics</text>
+              <text x="48" y="266" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#5E6661">Dual tests · 95% CI · Plots</text>
+            </a>
+
+            <a href="#ws-04" style="cursor:pointer">
+              <rect x="234" y="202" width="168" height="84" fill="#F8F6F1" stroke="#3F5E52" stroke-width="1.25" />
+              <text x="246" y="224" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">WORKSPACE 04</text>
+              <text x="246" y="246" font-family="Source Serif 4, Georgia, serif" font-size="14" fill="#1C221F">Manuscript Studio</text>
+              <text x="246" y="266" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#5E6661">1:1 Mirror · Word / PPTX</text>
+            </a>
+
+            <a href="#ws-06" style="cursor:pointer">
+              <rect x="436" y="202" width="168" height="84" fill="#F8F6F1" stroke="#1C221F" stroke-width="0.95" />
+              <text x="448" y="224" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">WORKSPACE 06</text>
+              <text x="448" y="246" font-family="Source Serif 4, Georgia, serif" font-size="14" fill="#1C221F">Specialist Tools</text>
+              <text x="448" y="266" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#5E6661">Rule Packs · R Forge · Mail</text>
+            </a>
+
+            <!-- Crisp Non-Overlapping Stream Callouts -->
+            <text x="84" y="162" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="7.8" fill="#5E6661">COHORT</text>
+            <text x="160" y="162" text-anchor="start" font-family="JetBrains Mono, monospace" font-size="7.8" fill="#3F5E52">STATS TABLE</text>
+            <text x="287" y="162" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="7.8" fill="#5E6661">CITE</text>
+            <rect x="378" y="151" width="96" height="14" fill="#F8F6F1" />
+            <text x="426" y="161" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7.8" fill="#3F5E52">GUIDELINE CLAIMS</text>
+
+            <rect x="164" y="316" width="248" height="15" fill="#F8F6F1" />
+            <text x="288" y="327" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.2" fill="#3F5E52">PRECIPITATES VERIFIED TABLES (GIT SHA-1)</text>
+
+            <text x="312" y="358" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" fill="#5E6661">LIVE BIDIRECTIONAL LINEAGE · SHA-256 COHORT FINGERPRINTS &amp; GIT TREES</text>
+          </svg>
+
+          <figcaption class="plate-caption">
+            <strong data-en="DIAGRAM I — SIX-WORKSPACE LIVE DATA-FLOW TOPOLOGY." data-zh="架构图 I — 六大工作空间实时数据流闭环拓扑。">DIAGRAM I — SIX-WORKSPACE LIVE DATA-FLOW TOPOLOGY.</strong>
+            <span data-en=" Flowing connectors trace real runtime data movement: cohorts stream into R 4.6.2, guideline claims drive the Evidence Verifier, and derived statistical or verified tables precipitate directly back into Project Tables." data-zh=" 动态流动连线展示真实运行期数据流向：队列数据进入 R 4.6.2 统计分析，文献主张驱动专科核验器，统计派生表与核验结果表则沿闭环轨道自动沉淀回该项目的数据工作空间。"> Flowing connectors trace real runtime data movement: cohorts stream into R 4.6.2, guideline claims drive the Evidence Verifier, and derived statistical or verified tables precipitate directly back into Project Tables.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SIX-WORKSPACE HORIZONTAL QUICK-JUMP STRIP (6 IN A ROW, CLICK TO JUMP)
+         ===================================================================== -->
+    <nav id="ws-nav" class="ws-jump-band" aria-label="Jump to each of the six workspaces">
+      <div class="folio-wrap ws-jump-grid">
+        <a class="ws-jump-item" href="#ws-01">
+          <div class="ws-jump-top">
+            <svg class="ws-jump-icon" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+              <rect x="4" y="6" width="30" height="26" stroke="#1C221F" stroke-width="1.25" />
+              <line x1="4" y1="14" x2="34" y2="14" stroke="#3F5E52" stroke-width="1.25" />
+              <line x1="4" y1="22.5" x2="34" y2="22.5" stroke="#1C221F" stroke-width="0.9" />
+              <line x1="14" y1="14" x2="14" y2="32" stroke="#1C221F" stroke-width="0.9" />
+              <circle cx="24" cy="18.2" r="1.7" fill="#3F5E52" />
+              <circle cx="24" cy="27.2" r="1.7" fill="#3F5E52" />
+            </svg>
+            <span class="ws-jump-num">01 <span class="ws-jump-arrow" aria-hidden="true">↓</span></span>
+          </div>
+          <span class="ws-jump-title" data-en="Data Workspace" data-zh="数据工作空间">Data Workspace</span>
+          <span class="ws-jump-sub" data-en="Master &amp; project Git tables" data-zh="共享主表与课题衍生表">Master &amp; project Git tables</span>
+        </a>
+
+        <a class="ws-jump-item" href="#ws-02">
+          <div class="ws-jump-top">
+            <svg class="ws-jump-icon" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+              <path d="M 5 8 H 16.5 C 18 8 19 9 19 10.5 V 30 C 19 28.8 17.8 28 16.5 28 H 5 V 8 Z" stroke="#1C221F" stroke-width="1.25" />
+              <path d="M 33 8 H 21.5 C 20 8 19 9 19 10.5 V 30 C 19 28.8 20.2 28 21.5 28 H 33 V 8 Z" stroke="#3F5E52" stroke-width="1.25" />
+              <line x1="8.5" y1="14" x2="15.5" y2="14" stroke="#1C221F" stroke-width="1" />
+              <line x1="8.5" y1="19" x2="15.5" y2="19" stroke="#1C221F" stroke-width="1" />
+              <line x1="22.5" y1="14" x2="29.5" y2="14" stroke="#3F5E52" stroke-width="1" />
+              <line x1="22.5" y1="19" x2="29.5" y2="19" stroke="#3F5E52" stroke-width="1" />
+            </svg>
+            <span class="ws-jump-num">02 <span class="ws-jump-arrow" aria-hidden="true">↓</span></span>
+          </div>
+          <span class="ws-jump-title" data-en="Literature &amp; Zotero" data-zh="文献与 Zotero">Literature &amp; Zotero</span>
+          <span class="ws-jump-sub" data-en="CiteKey &amp; zero-lock sync" data-zh="引用短标与本机同步">CiteKey &amp; zero-lock sync</span>
+        </a>
+
+        <a class="ws-jump-item" href="#ws-03">
+          <div class="ws-jump-top">
+            <svg class="ws-jump-icon" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+              <line x1="6" y1="6" x2="6" y2="32" stroke="#1C221F" stroke-width="1.25" />
+              <line x1="6" y1="32" x2="33" y2="32" stroke="#1C221F" stroke-width="1.25" />
+              <rect x="11" y="15" width="6.5" height="10" stroke="#1C221F" stroke-width="1.15" />
+              <line x1="14.25" y1="10" x2="14.25" y2="15" stroke="#1C221F" stroke-width="1.1" />
+              <line x1="14.25" y1="25" x2="14.25" y2="29" stroke="#1C221F" stroke-width="1.1" />
+              <rect x="22.5" y="11" width="6.5" height="11" stroke="#3F5E52" stroke-width="1.25" />
+              <line x1="25.75" y1="7.5" x2="25.75" y2="11" stroke="#3F5E52" stroke-width="1.15" />
+              <line x1="25.75" y1="22" x2="25.75" y2="27" stroke="#3F5E52" stroke-width="1.15" />
+              <line x1="22.5" y1="16.5" x2="29" y2="16.5" stroke="#3F5E52" stroke-width="1.25" />
+            </svg>
+            <span class="ws-jump-num">03 <span class="ws-jump-arrow" aria-hidden="true">↓</span></span>
+          </div>
+          <span class="ws-jump-title" data-en="R 4.6.2 Statistics" data-zh="R 4.6.2 统计">R 4.6.2 Statistics</span>
+          <span class="ws-jump-sub" data-en="Dual tests &amp; vector plots" data-zh="双轨检验与矢量配图">Dual tests &amp; vector plots</span>
+        </a>
+
+        <a class="ws-jump-item" href="#ws-04">
+          <div class="ws-jump-top">
+            <svg class="ws-jump-icon" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+              <rect x="4.5" y="6" width="12.5" height="26" stroke="#1C221F" stroke-width="1.2" />
+              <rect x="21" y="6" width="12.5" height="26" stroke="#3F5E52" stroke-width="1.25" />
+              <line x1="7.5" y1="12" x2="14" y2="12" stroke="#1C221F" stroke-width="1" />
+              <line x1="7.5" y1="17" x2="14" y2="17" stroke="#1C221F" stroke-width="1" />
+              <line x1="7.5" y1="22" x2="14" y2="22" stroke="#3F5E52" stroke-width="1" stroke-dasharray="1.8 1.5" />
+              <line x1="24" y1="12" x2="30.5" y2="12" stroke="#3F5E52" stroke-width="1" />
+              <line x1="24" y1="17" x2="30.5" y2="17" stroke="#3F5E52" stroke-width="1" />
+              <line x1="24" y1="22" x2="30.5" y2="22" stroke="#3F5E52" stroke-width="1" stroke-dasharray="1.8 1.5" />
+              <line x1="17" y1="19" x2="21" y2="19" stroke="#3F5E52" stroke-width="1.15" />
+            </svg>
+            <span class="ws-jump-num">04 <span class="ws-jump-arrow" aria-hidden="true">↓</span></span>
+          </div>
+          <span class="ws-jump-title" data-en="Manuscript Studio" data-zh="双语文稿空间">Manuscript Studio</span>
+          <span class="ws-jump-sub" data-en="1:1 Chinese ↔ English" data-zh="1:1 中英对照与导出">1:1 Chinese ↔ English</span>
+        </a>
+
+        <a class="ws-jump-item" href="#ws-05">
+          <div class="ws-jump-top">
+            <svg class="ws-jump-icon" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+              <circle cx="19" cy="19" r="12.5" stroke="#1C221F" stroke-width="1.25" />
+              <ellipse cx="19" cy="19" rx="5.6" ry="12.5" stroke="#3F5E52" stroke-width="1.15" />
+              <line x1="6.8" y1="19" x2="31.2" y2="19" stroke="#3F5E52" stroke-width="1.05" />
+              <line x1="8.8" y1="12.5" x2="29.2" y2="12.5" stroke="#1C221F" stroke-width="0.9" />
+              <line x1="8.8" y1="25.5" x2="29.2" y2="25.5" stroke="#1C221F" stroke-width="0.9" />
+            </svg>
+            <span class="ws-jump-num">05 <span class="ws-jump-arrow" aria-hidden="true">↓</span></span>
+          </div>
+          <span class="ws-jump-title" data-en="Evidence Browser" data-zh="循证浏览器">Evidence Browser</span>
+          <span class="ws-jump-sub" data-en="Trials &amp; PubMed/DOI" data-zh="试验检索与文献入库">Trials &amp; PubMed/DOI</span>
+        </a>
+
+        <a class="ws-jump-item" href="#ws-06">
+          <div class="ws-jump-top">
+            <svg class="ws-jump-icon" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+              <rect x="5.5" y="5.5" width="11" height="11" stroke="#1C221F" stroke-width="1.2" />
+              <rect x="21.5" y="5.5" width="11" height="11" stroke="#3F5E52" stroke-width="1.25" />
+              <rect x="5.5" y="21.5" width="11" height="11" stroke="#1C221F" stroke-width="1.2" />
+              <circle cx="27" cy="27" r="5.6" stroke="#3F5E52" stroke-width="1.25" />
+              <circle cx="27" cy="27" r="1.8" fill="#3F5E52" />
+            </svg>
+            <span class="ws-jump-num">06 <span class="ws-jump-arrow" aria-hidden="true">↓</span></span>
+          </div>
+          <span class="ws-jump-title" data-en="Specialist Tools" data-zh="专科工具空间">Specialist Tools</span>
+          <span class="ws-jump-sub" data-en="WSI · DICOM · Verifier" data-zh="病理影像与指南核验">WSI · DICOM · Verifier</span>
+        </a>
+      </div>
+    </nav>
+
+    <!-- =====================================================================
+         IN-APP SCREENSHOT WALKTHROUGH OF ALL SIX WORKSPACES
+         ===================================================================== -->
+    <section class="chapter">
+      <div class="folio-wrap workspace-showcase">
+        <!-- Workspace 01 -->
+        <article id="ws-01">
+          <div class="workspace-item-head">
+            <div>
+              <span class="eyebrow" data-en="WORKSPACE 01 · DATA WORKSPACE" data-zh="工作空间 01 · 数据工作空间">WORKSPACE 01 · DATA WORKSPACE</span>
+              <div class="ws-title-row">
+                <svg class="ws-sigil" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                  <rect x="4" y="6" width="30" height="26" stroke="#1C221F" stroke-width="1.25" />
+                  <line x1="4" y1="14" x2="34" y2="14" stroke="#3F5E52" stroke-width="1.25" />
+                  <line x1="4" y1="22.5" x2="34" y2="22.5" stroke="#1C221F" stroke-width="0.9" />
+                  <line x1="14" y1="14" x2="14" y2="32" stroke="#1C221F" stroke-width="0.9" />
+                  <circle cx="24" cy="18.2" r="1.7" fill="#3F5E52" />
+                  <circle cx="24" cy="27.2" r="1.7" fill="#3F5E52" />
+                </svg>
+                <h2 data-en="Two-tier clinical database with Git history." data-zh="主表与课题表分层管理的活数据库。">Two-tier clinical database with Git history.</h2>
+              </div>
+            </div>
+            <div class="prose">
+              <p data-en="The top half (Shared Databases) keeps your department’s master multi-dimensional cohorts pure and reusable across studies. The bottom half (Project Tables) neatly stores each project’s filtered subsets, cleaned patient-level rollups, and statistical summary tables—complete with cell-level Git history, schema_only privacy badges, and Excel (.xlsx) round-trip support." data-zh="上半区“共享数据库”只存放干净的科室原始多维主表，方便跨课题复用；下半区“项目表格集”专门收纳当前课题的纳排子集、清洗去重后的独立患者总表与统计汇总表，避免原始主表与课题衍生表混杂。医生手动改表与 AI 清洗共用单元格级 Git 历史，随时可对比或一键回滚。">The top half (Shared Databases) keeps your department’s master multi-dimensional cohorts pure and reusable across studies. The bottom half (Project Tables) neatly stores each project’s filtered subsets, cleaned patient-level rollups, and statistical summary tables—complete with cell-level Git history, schema_only privacy badges, and Excel (.xlsx) round-trip support.</p>
+            </div>
+          </div>
+          <figure class="archival-photo-figure" style="margin:0">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-data-workspace.png?v=20261214c" loading="lazy"
+                alt="ClinSaber Data Workspace showing Shared Databases above, Project Tables below, Git commit badge, local-only privacy indicator, and cohort rows."
+                data-alt-en="ClinSaber Data Workspace showing Shared Databases above, Project Tables below, Git commit badge, local-only privacy indicator, and cohort rows."
+                data-alt-zh="ClinSaber 数据工作空间实机截图：左侧清晰分为上方共享数据库与下方项目表格集，主表区带 Git 版本号与“明细不出域”隐私标识。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="SCREENSHOT 01 — DATA WORKSPACE." data-zh="实机界面 01 — 数据工作空间。">SCREENSHOT 01 — DATA WORKSPACE.</strong>
+              <span data-en=" Clean separation between shared master cohorts and project-scoped subsets/rollups, with built-in Clean &amp; Dedup unit checking." data-zh=" 严格区分上方跨课题共享主库与下方项目内筛选/清洗衍生表，顶部内置“清洗去重”独立患者核查入口。"> Clean separation between shared master cohorts and project-scoped subsets/rollups, with built-in Clean &amp; Dedup unit checking.</span>
+            </figcaption>
+          </figure>
+        </article>
+
+        <!-- Workspace 02 -->
+        <article id="ws-02">
+          <div class="workspace-item-head">
+            <div>
+              <span class="eyebrow" data-en="WORKSPACE 02 · LITERATURE WORKSPACE" data-zh="工作空间 02 · 文献工作空间">WORKSPACE 02 · LITERATURE WORKSPACE</span>
+              <div class="ws-title-row">
+                <svg class="ws-sigil" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                  <path d="M 5 8 H 16.5 C 18 8 19 9 19 10.5 V 30 C 19 28.8 17.8 28 16.5 28 H 5 V 8 Z" stroke="#1C221F" stroke-width="1.25" />
+                  <path d="M 33 8 H 21.5 C 20 8 19 9 19 10.5 V 30 C 19 28.8 20.2 28 21.5 28 H 33 V 8 Z" stroke="#3F5E52" stroke-width="1.25" />
+                  <line x1="8.5" y1="14" x2="15.5" y2="14" stroke="#1C221F" stroke-width="1" />
+                  <line x1="8.5" y1="19" x2="15.5" y2="19" stroke="#1C221F" stroke-width="1" />
+                  <line x1="22.5" y1="14" x2="29.5" y2="14" stroke="#3F5E52" stroke-width="1" />
+                  <line x1="22.5" y1="19" x2="29.5" y2="19" stroke="#3F5E52" stroke-width="1" />
+                </svg>
+                <h2 data-en="Cite keys, structured abstracts, and direct Zotero sync." data-zh="围绕引用标签与摘要组织，零锁直连本机 Zotero。">Cite keys, structured abstracts, and direct Zotero sync.</h2>
+              </div>
+            </div>
+            <div class="prose">
+              <p data-en="Every reference is presented around its canonical CiteKey, journal metadata, structured abstract, and explicit clinical claims (distinguishing established guideline standards from exploratory findings). ClinSaber reads your local Zotero Desktop SQLite library via zero-lock snapshots while Zotero is open, and imports or exports BibTeX (.bib) and RIS (.ris) cleanly." data-zh="文献条目以规范引用短标（Cite）、期刊年份、结构化摘要与核心临床主张为主轴呈现，并显式区分现行指南标准（在用标准）与前沿探索证据。支持在 Zotero 打开状态下通过零锁冲突快照一键同步本机馆藏，并双向兼容 .bib 与 .ris 文件。">Every reference is presented around its canonical CiteKey, journal metadata, structured abstract, and explicit clinical claims (distinguishing established guideline standards from exploratory findings). ClinSaber reads your local Zotero Desktop SQLite library via zero-lock snapshots while Zotero is open, and imports or exports BibTeX (.bib) and RIS (.ris) cleanly.</p>
+            </div>
+          </div>
+          <figure class="archival-photo-figure" style="margin:0">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-literature-zotero.png?v=20261214c" loading="lazy"
+                alt="ClinSaber Literature Workspace showing canonical Cite buttons, DOI metadata, structured guideline claims, BibTeX export, and Zotero sync."
+                data-alt-en="ClinSaber Literature Workspace showing canonical Cite buttons, DOI metadata, structured guideline claims, BibTeX export, and Zotero sync."
+                data-alt-zh="ClinSaber 文献工作空间实机截图：展示规范作者年份引用标、DOI、核心指南证据主张以及右上角“导出 .bib”与“+ 添加 / Zotero 同步”入口。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="SCREENSHOT 02 — LITERATURE &amp; ZOTERO WORKSPACE." data-zh="实机界面 02 — 文献与 Zotero 工作空间。">SCREENSHOT 02 — LITERATURE &amp; ZOTERO WORKSPACE.</strong>
+              <span data-en=" Searchable by CiteKey, abstract keyword, DOI/PMID, or guideline claim, with one-click local Zotero Desktop synchronization." data-zh=" 支持按 Cite、摘要关键词、DOI/PMID 或指南主张检索，并与本机 Zotero 馆藏及显式证据核验器直连。"> Searchable by CiteKey, abstract keyword, DOI/PMID, or guideline claim, with one-click local Zotero Desktop synchronization.</span>
+            </figcaption>
+          </figure>
+        </article>
+
+        <!-- Workspace 03 -->
+        <article id="ws-03">
+          <div class="workspace-item-head">
+            <div>
+              <span class="eyebrow" data-en="WORKSPACE 03 · STATISTICS WORKSPACE" data-zh="工作空间 03 · 统计工作空间">WORKSPACE 03 · STATISTICS WORKSPACE</span>
+              <div class="ws-title-row">
+                <svg class="ws-sigil" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                  <line x1="6" y1="6" x2="6" y2="32" stroke="#1C221F" stroke-width="1.25" />
+                  <line x1="6" y1="32" x2="33" y2="32" stroke="#1C221F" stroke-width="1.25" />
+                  <rect x="11" y="15" width="6.5" height="10" stroke="#1C221F" stroke-width="1.15" />
+                  <line x1="14.25" y1="10" x2="14.25" y2="15" stroke="#1C221F" stroke-width="1.1" />
+                  <line x1="14.25" y1="25" x2="14.25" y2="29" stroke="#1C221F" stroke-width="1.1" />
+                  <rect x="22.5" y="11" width="6.5" height="11" stroke="#3F5E52" stroke-width="1.25" />
+                  <line x1="25.75" y1="7.5" x2="25.75" y2="11" stroke="#3F5E52" stroke-width="1.15" />
+                  <line x1="25.75" y1="22" x2="25.75" y2="27" stroke="#3F5E52" stroke-width="1.15" />
+                  <line x1="22.5" y1="16.5" x2="29" y2="16.5" stroke="#3F5E52" stroke-width="1.25" />
+                </svg>
+                <h2 data-en="Bundled R 4.6.2 &amp; SciStat dual-track biostatistics." data-zh="内置便携 R 4.6.2，双轨输出参数与非参数结果。">Bundled R 4.6.2 &amp; SciStat dual-track biostatistics.</h2>
+              </div>
+            </div>
+            <div class="prose">
+              <p data-en="Ships with portable R 4.6.2 and Python SciStat—no separate R installation needed. Continuous comparisons report Welch’s t alongside Mann–Whitney U with effect sizes and 95% confidence intervals; sparse contingency tables switch automatically to Fisher’s exact test; Cox survival and longitudinal mixed-effects models run locally and precipitate summary tables back into your project." data-zh="随包内置便携式 R 4.6.2 与 SciStat 统计引擎，无需医生另装配置 R 环境。连续变量同步输出参数 Welch t 检验与非参数 Mann–Whitney U 检验、效应量及 95% 置信区间；稀疏分类表自动切换 Fisher 精确检验；支持基线三线表、Cox 生存曲线与纵向混合效应模型，并支持将统计结果表一键沉淀回项目表格集。">Ships with portable R 4.6.2 and Python SciStat—no separate R installation needed. Continuous comparisons report Welch’s t alongside Mann–Whitney U with effect sizes and 95% confidence intervals; sparse contingency tables switch automatically to Fisher’s exact test; Cox survival and longitudinal mixed-effects models run locally and precipitate summary tables back into your project.</p>
+            </div>
+          </div>
+          <figure class="archival-photo-figure" style="margin:0">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-r-statistics.png?v=20261214c" loading="lazy"
+                alt="ClinSaber Statistics Workspace displaying R 4.6.2 boxplot and paired parametric/non-parametric summary rows for echocardiographic LVEF%."
+                data-alt-en="ClinSaber Statistics Workspace displaying R 4.6.2 boxplot and paired parametric/non-parametric summary rows for echocardiographic LVEF%."
+                data-alt-zh="ClinSaber 统计工作空间实机截图：展示心衰队列超声 LVEF% 组间分布矢量图、Welch t 与 Mann-Whitney U 双轨统计结果表及“沉淀统计汇总表”按钮。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="SCREENSHOT 03 — R 4.6.2 STATISTICS WORKSPACE." data-zh="实机界面 03 — R 4.6.2 统计工作空间。">SCREENSHOT 03 — R 4.6.2 STATISTICS WORKSPACE.</strong>
+              <span data-en=" Publication-ready vector plots paired with parametric/non-parametric summary tables and automatic cohort-change invalidation." data-zh=" 高清矢量科研配图与参数/非参数双轨统计三线表同屏呈现；上游队列筛选变动时自动提示一键重算。"> Publication-ready vector plots paired with parametric/non-parametric summary tables and automatic cohort-change invalidation.</span>
+            </figcaption>
+          </figure>
+        </article>
+
+        <!-- Workspace 04 -->
+        <article id="ws-04">
+          <div class="workspace-item-head">
+            <div>
+              <span class="eyebrow" data-en="WORKSPACE 04 · MANUSCRIPT WORKSPACE" data-zh="工作空间 04 · 文稿工作空间">WORKSPACE 04 · MANUSCRIPT WORKSPACE</span>
+              <div class="ws-title-row">
+                <svg class="ws-sigil" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                  <rect x="4.5" y="6" width="12.5" height="26" stroke="#1C221F" stroke-width="1.2" />
+                  <rect x="21" y="6" width="12.5" height="26" stroke="#3F5E52" stroke-width="1.25" />
+                  <line x1="7.5" y1="12" x2="14" y2="12" stroke="#1C221F" stroke-width="1" />
+                  <line x1="7.5" y1="17" x2="14" y2="17" stroke="#1C221F" stroke-width="1" />
+                  <line x1="7.5" y1="22" x2="14" y2="22" stroke="#3F5E52" stroke-width="1" stroke-dasharray="1.8 1.5" />
+                  <line x1="24" y1="12" x2="30.5" y2="12" stroke="#3F5E52" stroke-width="1" />
+                  <line x1="24" y1="17" x2="30.5" y2="17" stroke="#3F5E52" stroke-width="1" />
+                  <line x1="24" y1="22" x2="30.5" y2="22" stroke="#3F5E52" stroke-width="1" stroke-dasharray="1.8 1.5" />
+                  <line x1="17" y1="19" x2="21" y2="19" stroke="#3F5E52" stroke-width="1.15" />
+                </svg>
+                <h2 data-en="1:1 identically formatted bilingual mirror with AI prose-lineage audit." data-zh="1:1 同格式中英并排对照写作，兼备虚线血缘边界与 AI 正文核验。">1:1 identically formatted bilingual mirror with AI prose-lineage audit.</h2>
+              </div>
+            </div>
+            <div class="prose">
+              <p data-en="Draft and compare Chinese and English manuscripts side by side on two identically formatted WYSIWYG paper sheets (matching headings, paragraphs, and three-line tables 1:1) without intermediate scratchpad friction. Bound R blocks are framed by export-hidden dashed lineage borders and gated by HTTP 409 freshness checks, while an optional on-demand advisory AI Prose Verification tool cross-checks free-text numerals against disclosure-safe R 4.6.2 summaries—alongside native Word (.docx), 16:9 PowerPoint (.pptx), Markdown, and HTML support." data-zh="左右对称铺开两张格式完全一致的所见即所得稿纸（标题、段落与三线表 1:1 逐一对齐），直接进行中英对照推敲。已绑定的 R 统计区标注导出自动隐藏的虚线边界并受 HTTP 409 新鲜度门控保护；另提供按需调用的可选辅助功能「AI 血缘核验正文」（对照脱敏 R 4.6.2 汇总核查自由撰写区数字），同时原生支持 Word、16:9 汇报 PPT、Markdown 与 HTML。">Draft and compare Chinese and English manuscripts side by side on two identically formatted WYSIWYG paper sheets (matching headings, paragraphs, and three-line tables 1:1) without intermediate scratchpad friction. Bound R blocks are framed by export-hidden dashed lineage borders and gated by HTTP 409 freshness checks, while an optional on-demand advisory AI Prose Verification tool cross-checks free-text numerals against disclosure-safe R 4.6.2 summaries—alongside native Word (.docx), 16:9 PowerPoint (.pptx), Markdown, and HTML support.</p>
+            </div>
+          </div>
+          <figure class="archival-photo-figure" style="margin:0">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-bilingual-manuscript.png?v=20261214c" loading="lazy"
+                alt="ClinSaber Manuscript Workspace showing symmetric 1:1 side-by-side Chinese and English paper sheets, matching three-line clinical tables, export-hidden dashed R 4.6.2 lineage boundaries, and the AI Verify Prose button."
+                data-alt-en="ClinSaber Manuscript Workspace showing symmetric 1:1 side-by-side Chinese and English paper sheets, matching three-line clinical tables, export-hidden dashed R 4.6.2 lineage boundaries, and the AI Verify Prose button."
+                data-alt-zh="ClinSaber 文稿工作空间实机截图：展示 1:1 同格式中英文并排对称稿纸、对齐三线表、导出自动隐藏的 R 4.6.2 虚线血缘边界及顶部「AI 血缘核验正文」按钮。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="SCREENSHOT 04 — 1:1 BILINGUAL MANUSCRIPT &amp; PROSE-LINEAGE AUDIT." data-zh="实机界面 04 — 1:1 同格式双语文稿与 AI 正文血缘核验。">SCREENSHOT 04 — 1:1 BILINGUAL MANUSCRIPT &amp; PROSE-LINEAGE AUDIT.</strong>
+              <span data-en=" Side-by-side 1:1 WYSIWYG sheets (matching headings, prose, and three-line tables), export-hidden dashed auto-lineage boundaries, AI Verify Prose, and one-click Word / 16:9 PPTX export." data-zh=" 左右对称 1:1 所见即所得中英稿纸（标题、段落、三线表逐一对齐）、导出自动隐藏的虚线统计血缘边界、AI 血缘核验正文及一键导出 Word / 汇报 PPT。"> Side-by-side 1:1 WYSIWYG sheets (matching headings, prose, and three-line tables), export-hidden dashed auto-lineage boundaries, AI Verify Prose, and one-click Word / 16:9 PPTX export.</span>
+            </figcaption>
+          </figure>
+        </article>
+
+        <!-- Workspace 05 -->
+        <article id="ws-05">
+          <div class="workspace-item-head">
+            <div>
+              <span class="eyebrow" data-en="WORKSPACE 05 · EVIDENCE BROWSER" data-zh="工作空间 05 · 循证浏览器">WORKSPACE 05 · EVIDENCE BROWSER</span>
+              <div class="ws-title-row">
+                <svg class="ws-sigil" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                  <circle cx="19" cy="19" r="12.5" stroke="#1C221F" stroke-width="1.25" />
+                  <ellipse cx="19" cy="19" rx="5.6" ry="12.5" stroke="#3F5E52" stroke-width="1.15" />
+                  <line x1="6.8" y1="19" x2="31.2" y2="19" stroke="#3F5E52" stroke-width="1.05" />
+                  <line x1="8.8" y1="12.5" x2="29.2" y2="12.5" stroke="#1C221F" stroke-width="0.9" />
+                  <line x1="8.8" y1="25.5" x2="29.2" y2="25.5" stroke="#1C221F" stroke-width="0.9" />
+                </svg>
+                <h2 data-en="Search PubMed, DOI &amp; ClinicalTrials.gov without leaving your cohort." data-zh="在站内检索临床试验与 PubMed 文献，一键入库或沉淀表格。">Search PubMed, DOI &amp; ClinicalTrials.gov without leaving your cohort.</h2>
+              </div>
+            </div>
+            <div class="prose">
+              <p data-en="Workspace 05 brings ClinicalTrials.gov registry searches, PubMed/DOI lookups, and SSRF-guarded reader extraction directly into the study project. Structured web tables detected on a page precipitate straight into Project Tables, retrieved papers file into the Literature Workspace with one click, and key guideline excerpts clip into your manuscript with provenance." data-zh="循证浏览器（05）在课题内部直接打通 ClinicalTrials.gov 注册试验检索、PubMed/DOI 文献查询与带安全防护的正文阅读器：网页中识别到的结构化医学表格可一键沉淀至当前「项目表格集」，检索到的文献一键收入「文献工作空间」，关键指南段落则可带溯源链接直接摘录进文稿。">Workspace 05 brings ClinicalTrials.gov registry searches, PubMed/DOI lookups, and SSRF-guarded reader extraction directly into the study project. Structured web tables detected on a page precipitate straight into Project Tables, retrieved papers file into the Literature Workspace with one click, and key guideline excerpts clip into your manuscript with provenance.</p>
+            </div>
+          </div>
+          <figure class="archival-photo-figure" style="margin:0">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-evidence-browser.png?v=20261218e" loading="lazy"
+                alt="ClinSaber Evidence Browser Workspace showing project-scoped bookmarks, PubMed/ClinicalTrials query results, structured table precipitation to database, and one-click literature/manuscript clipping."
+                data-alt-en="ClinSaber Evidence Browser Workspace showing project-scoped bookmarks, PubMed/ClinicalTrials query results, structured table precipitation to database, and one-click literature/manuscript clipping."
+                data-alt-zh="ClinSaber 循证浏览器工作空间实机截图：左侧管理课题专属书签，右侧检索医学文献与临床试验，支持将网页结构化结果表一键保存至数据库、纳入文献库或摘录进论文。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="SCREENSHOT 05 — EVIDENCE BROWSER WORKSPACE." data-zh="实机界面 05 — 循证浏览器工作空间。">SCREENSHOT 05 — EVIDENCE BROWSER WORKSPACE.</strong>
+              <span data-en=" Project-scoped trial and literature search with structured web-table precipitation into Project Tables and one-click Literature/Manuscript capture." data-zh=" 课题级文献与临床试验直检：自动提取结构化结果表供一键沉淀入库，并支持一键添加文献引用或摘录进文稿。"> Project-scoped trial and literature search with structured web-table precipitation into Project Tables and one-click Literature/Manuscript capture.</span>
+            </figcaption>
+          </figure>
+        </article>
+
+        <!-- Workspace 06 -->
+        <article id="ws-06">
+          <div class="workspace-item-head">
+            <div>
+              <span class="eyebrow" data-en="WORKSPACE 06 · SPECIALIST TOOLS WORKSPACE" data-zh="工作空间 06 · 专科工具工作空间">WORKSPACE 06 · SPECIALIST TOOLS WORKSPACE</span>
+              <div class="ws-title-row">
+                <svg class="ws-sigil" viewBox="0 0 38 38" fill="none" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="11" height="11" stroke="#1C221F" stroke-width="1.2" />
+                  <rect x="21.5" y="5.5" width="11" height="11" stroke="#3F5E52" stroke-width="1.25" />
+                  <rect x="5.5" y="21.5" width="11" height="11" stroke="#1C221F" stroke-width="1.2" />
+                  <circle cx="27" cy="27" r="5.6" stroke="#3F5E52" stroke-width="1.25" />
+                  <circle cx="27" cy="27" r="1.8" fill="#3F5E52" />
+                </svg>
+                <h2 data-en="Multi-specialty rule packs, WSI/DICOM/IGV, RStudio &amp; safe mail." data-zh="跨科室指南核验器、病理影像基因组仪器、R 编程台与安全外发。">Multi-specialty rule packs, WSI/DICOM/IGV, RStudio &amp; safe mail.</h2>
+              </div>
+            </div>
+            <div class="prose">
+              <p data-en="Workspace 06 integrates six built-in research instruments—whole-slide pathology (WSI), DICOM imaging &amp; radiomics, IGV multi-track genomics, the Multi-Specialty Evidence Verifier, RStudio 4.6.2 with an audited R Skill Forge, and a split-pane markup compiler—plus PHI-gated outbound mail and an open community tool-packs/ shelf." data-zh="专科工具空间（06）集成六大内置科研仪器——数字病理 WSI 虚拟显微镜、DICOM 影像与组学台、IGV 多轨基因组浏览器、多专科显式证据核验器、RStudio 4.6.2 与 R 技能审计锻造台、双栏源码编译器——并配有防原始表外泄的安全投递门控及开放的社区 tool-packs/ 扩展架。">Workspace 06 integrates six built-in research instruments—whole-slide pathology (WSI), DICOM imaging &amp; radiomics, IGV multi-track genomics, the Multi-Specialty Evidence Verifier, RStudio 4.6.2 with an audited R Skill Forge, and a split-pane markup compiler—plus PHI-gated outbound mail and an open community tool-packs/ shelf.</p>
+            </div>
+          </div>
+          <figure class="archival-photo-figure" style="margin:0">
+            <div class="app-screen-frame">
+              <img src="./assets/plates/app-clinical-tools.png?v=20261214c" loading="lazy"
+                alt="ClinSaber Specialist Tools Workspace displaying the six built-in instruments (Source &amp; Markup Compiler, DICOM PACS Viewer &amp; Radiomics, IGV Multi-Track Genome Browser, RStudio IDE, Evidence Verifier, and Digital Pathology WSI Virtual Microscope) with live AHA/ACC heart-failure rule verification."
+                data-alt-en="ClinSaber Specialist Tools Workspace displaying the six built-in instruments (Source &amp; Markup Compiler, DICOM PACS Viewer &amp; Radiomics, IGV Multi-Track Genome Browser, RStudio IDE, Evidence Verifier, and Digital Pathology WSI Virtual Microscope) with live AHA/ACC heart-failure rule verification."
+                data-alt-zh="ClinSaber 专科工具工作空间实机截图：左侧完整列出源码编译器、DICOM 阅片与影像组学台、IGV 多轨基因组浏览器、RStudio 统计编程台、显式证据核验器与数字病理 WSI 虚拟显微镜六大内置仪器，右侧对心衰独立患者队列自动匹配专科规则包并支持将核验结果沉淀回数据库。" />
+            </div>
+            <figcaption class="plate-caption">
+              <strong data-en="SCREENSHOT 06 — SPECIALIST TOOLS &amp; MULTI-SPECIALTY VERIFIER." data-zh="实机界面 06 — 专科工具工作空间与多学科核验器。">SCREENSHOT 06 — SPECIALIST TOOLS &amp; MULTI-SPECIALTY VERIFIER.</strong>
+              <span data-en=" Auto-detects the cohort’s medical specialty from column schemas and writes four-state verification verdicts directly back into Project Tables." data-zh=" 根据队列字段自动匹配对应临床科室的 JSON 指南规则包，逐例核查诊断/用药冲突并支持一键写回项目表格集。"> Auto-detects the cohort’s medical specialty from column schemas and writes four-state verification verdicts directly back into Project Tables.</span>
+            </figcaption>
+          </figure>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <div class="folio-wrap colophon-inner">
+      <div>
+        <strong style="color:var(--ink-title);font-weight:500">ClinSaber</strong>
+        <span> · PandaMed</span>
+        <span data-en=" · For academic research use only (not for clinical diagnosis)" data-zh=" · 仅供学术科研使用（非临床诊断医疗器械）"> · For academic research use only (not for clinical diagnosis)</span>
+      </div>
+      <div class="colophon-links">
+        <a class="link-pine" href="./acri.html" data-en="← ACRI Paradigm" data-zh="← ACRI 理念">← ACRI Paradigm</a>
+        <a class="link-pine" href="./ecosystem.html" data-en="Next: Tool Ecosystem &amp; Connectors →" data-zh="下一章：开放工具生态 →">Next: Tool Ecosystem &amp; Connectors →</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js?v=20261218h"></script>
+</body>
+</html>

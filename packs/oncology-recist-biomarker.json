@@ -1,0 +1,74 @@
+{
+  "id": "oncology-recist-biomarker",
+  "name": "实体瘤与乳腺癌分子受体及 RECIST 1.1 核验包 (ASCO/CAP · FDA · RECIST)",
+  "nameEn": "Solid Tumor Biomarker & RECIST 1.1 Pack (ASCO/CAP · FDA · RECIST)",
+  "specialty": "Medical Oncology / Breast & Pan-Tumor",
+  "version": "1.0.0",
+  "guidelines": [
+    "ASCO/CAP ER, PR & HER2 Testing Guidelines in Breast Cancer",
+    "RECIST v1.1 Solid Tumor Response Evaluation Criteria (Eisenhauer et al., EJC 2009)",
+    "FDA Tissue-Agnostic Pembrolizumab Biomarker Criteria (MSI-H/dMMR & TMB >= 10 mut/Mb)"
+  ],
+  "triggerFields": [
+    "er_status",
+    "pr_status",
+    "her2_status",
+    "her2_ihc",
+    "her2_ish",
+    "pam50_subtype",
+    "baseline_sld_mm",
+    "followup_sld_mm",
+    "recist_response",
+    "msi_status",
+    "pdl1_cps"
+  ],
+  "thresholds": {
+    "recistPrDecreaseRatio": -0.3,
+    "recistPdIncreaseRatio": 0.2,
+    "recistPdMinAbsMm": 5,
+    "tmbHighCutoff": 10,
+    "tmbBorderlineLow": 8
+  },
+  "rules": [
+    {
+      "id": "asco-cap-her2-equivocal-ish",
+      "domain": "ASCO/CAP HER2 判读完备性",
+      "domainEn": "ASCO/CAP HER2 IHC/ISH Reflex Verification",
+      "module": "breast_receptor_concordance",
+      "paperId": "asco-cap-her2",
+      "claimId": "c-her2-1",
+      "evidenceTier": "in_use",
+      "condition": "HER2 IHC 2+ (equivocal) requires reflex in situ hybridization (ISH/FISH) before assigning final HER2 status or anti-HER2 therapy."
+    },
+    {
+      "id": "asco-cap-endocrine-mismatch",
+      "domain": "激素受体与内分泌治疗一致性",
+      "domainEn": "Hormone Receptor vs Endocrine Therapy Concordance",
+      "module": "breast_receptor_concordance",
+      "paperId": "asco-cap-erpr",
+      "claimId": "c-erpr-1",
+      "evidenceTier": "in_use",
+      "condition": "ER-negative and PR-negative tumors should not be classified as luminal/HR+ or assigned standalone adjuvant endocrine therapy without pathology review."
+    },
+    {
+      "id": "recist11-target-lesion-verdict",
+      "domain": "RECIST 1.1 靶病灶客观缓解核验",
+      "domainEn": "RECIST 1.1 Target Lesion SLD Threshold Check",
+      "module": "recist_1_1_response",
+      "paperId": "recist-1-1",
+      "claimId": "c-recist-1",
+      "evidenceTier": "in_use",
+      "condition": "PD requires >= +20% relative increase AND >= +5 mm absolute SLD increase (or new lesion); PR requires >= 30% decrease (<= -30%)."
+    },
+    {
+      "id": "pan-tumor-io-tmb-msi",
+      "domain": "泛癌种免疫标志物 (MSI-H / TMB) 质控",
+      "domainEn": "Pan-Tumor IO Biomarker (MSI-H / TMB) QC",
+      "module": "pan_tumor_io_biomarker",
+      "paperId": "fda-tmb-io",
+      "claimId": "c-io-1",
+      "evidenceTier": "exploratory",
+      "condition": "TMB >= 10 mut/Mb or MSI-H/dMMR supports checkpoint inhibitor eligibility; borderline TMB (8.0-9.9 mut/Mb) warrants panel size and tumor purity QC."
+    }
+  ]
+}

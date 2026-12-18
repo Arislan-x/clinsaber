@@ -1,0 +1,55 @@
+patient_id,specimen_id,visit_type,enrolled,treatment_group,age,sex,idh_status,cdkn2a_status,who_grade,ki67_pct,tmb_note,os_months,os_event,followup_status
+SYN_PT_001,SYN_SP_001,Primary_Surgery,Yes,Targeted_Combo,31,Male,IDH_mutant,Intact,Grade_3,8.2,Targeted panel TMB 2.8 mut/Mb (QC pass),60.4,0,已完成
+SYN_PT_002,SYN_SP_002,Primary_Surgery,Yes,Standard_SOC,32,Female,IDH_mutant,Intact,Grade_3,14.1,Targeted panel TMB 3.5 mut/Mb (QC pass),52.0,0,已完成
+SYN_PT_002,SYN_SP_003,Recurrent_Biopsy,Yes,Standard_SOC,33,Female,IDH_mutant,Intact,Grade_3,19.4,Repeat biopsy TMB 4.8 mut/Mb,52.0,0,已完成
+SYN_PT_003,SYN_SP_004,Primary_Surgery,Yes,Targeted_Combo,31,Male,IDH_mutant,Intact,Grade_3,12.2,Targeted panel TMB 9.6 mut/Mb (QC pass),43.5,0,已完成
+SYN_PT_004,SYN_SP_005,Primary_Surgery,Yes,Standard_SOC,52,Female,IDH_mutant,Homozygous_Deletion,Grade_3,21.2,Targeted panel TMB 3.9 mut/Mb (QC pass),49.2,0,已完成
+SYN_PT_004,SYN_SP_006,Recurrent_Biopsy,Yes,Standard_SOC,53,Female,IDH_mutant,Homozygous_Deletion,Grade_3,25.6,Repeat biopsy TMB 5.2 mut/Mb,49.2,0,已完成
+SYN_PT_005,SYN_SP_007,Primary_Surgery,Yes,Targeted_Combo,63,Male,IDH_mutant,Intact,Grade_3,13.3,Targeted panel TMB 10.1 mut/Mb (QC pass),24.6,1,已完成
+SYN_PT_006,SYN_SP_008,Primary_Surgery,Yes,Standard_SOC,38,Female,IDH_mutant,Intact,Grade_3,9.0,Targeted panel TMB 8.0 mut/Mb (QC pass),44.4,0,已完成
+SYN_PT_006,SYN_SP_009,Recurrent_Biopsy,Yes,Standard_SOC,39,Female,IDH_mutant,Intact,Grade_3,13.6,Repeat biopsy TMB 9.3 mut/Mb,44.4,0,已完成
+SYN_PT_007,SYN_SP_010,Primary_Surgery,No,Targeted_Combo,49,Male,IDH_mutant,Intact,Grade_3,21.8,Targeted panel TMB 5.0 mut/Mb (QC pass),36.9,0,待随访
+SYN_PT_008,SYN_SP_011,Primary_Surgery,Yes,Standard_SOC,65,Female,IDH_mutant,Intact,Grade_3,19.6,Targeted panel TMB 2.3 mut/Mb (QC pass),35.3,0,已完成
+SYN_PT_009,SYN_SP_012,Primary_Surgery,Yes,Targeted_Combo,74,Male,IDH_mutant,Untested,Grade_3,19.9,Targeted panel TMB 8.3 mut/Mb (QC pass),39.1,0,已完成
+SYN_PT_010,SYN_SP_013,Primary_Surgery,Yes,Standard_SOC,30,Female,IDH_mutant,Intact,Grade_3,21.2,Targeted panel TMB 11.3 mut/Mb (QC pass),40.0,0,已完成
+SYN_PT_010,SYN_SP_014,Recurrent_Biopsy,Yes,Standard_SOC,31,Female,IDH_mutant,Intact,Grade_3,27.7,Repeat biopsy TMB 12.6 mut/Mb,40.0,0,已完成
+SYN_PT_011,SYN_SP_015,Primary_Surgery,Yes,Targeted_Combo,60,Male,IDH_mutant,Intact,Grade_3,17.7,Targeted panel TMB 3.4 mut/Mb (QC pass),57.3,0,已完成
+SYN_PT_012,SYN_SP_016,Primary_Surgery,Yes,Standard_SOC,31,Female,IDH_mutant,Homozygous_Deletion,Grade_3,19.0,Targeted panel TMB 3.7 mut/Mb (QC pass),22.9,1,已完成
+SYN_PT_013,SYN_SP_017,Primary_Surgery,Yes,Targeted_Combo,37,Male,IDH_mutant,Intact,Grade_3,13.3,Targeted panel TMB 4.2 mut/Mb (QC pass),32.0,1,已完成
+SYN_PT_014,SYN_SP_018,Primary_Surgery,Yes,Standard_SOC,40,Female,IDH_mutant,Intact,Grade_3,22.5,Targeted panel TMB 2.6 mut/Mb (QC pass),37.6,0,已完成
+SYN_PT_014,SYN_SP_019,Recurrent_Biopsy,Yes,Standard_SOC,41,Female,IDH_mutant,Intact,Grade_3,27.2,Repeat biopsy TMB 3.9 mut/Mb,37.6,0,已完成
+SYN_PT_015,SYN_SP_020,Primary_Surgery,Yes,Targeted_Combo,33,Male,IDH_mutant,Intact,Grade_3,23.8,Targeted panel TMB 2.7 mut/Mb (QC pass),58.6,0,已完成
+SYN_PT_016,SYN_SP_021,Primary_Surgery,Yes,Standard_SOC,47,Female,IDH_mutant,Intact,Grade_3,16.1,Targeted panel TMB 6.3 mut/Mb (QC pass),22.1,1,已完成
+SYN_PT_017,SYN_SP_022,Primary_Surgery,Yes,Targeted_Combo,39,Male,IDH_mutant,Untested,Grade_3,19.0,Targeted panel TMB 10.1 mut/Mb (QC pass),46.6,0,已完成
+SYN_PT_018,SYN_SP_023,Primary_Surgery,Yes,Standard_SOC,56,Female,IDH_mutant,Intact,Grade_3,15.7,Targeted panel TMB 3.7 mut/Mb (QC pass),46.0,0,已完成
+SYN_PT_018,SYN_SP_024,Recurrent_Biopsy,Yes,Standard_SOC,57,Female,IDH_mutant,Intact,Grade_3,18.8,Repeat biopsy TMB 5.0 mut/Mb,46.0,0,已完成
+SYN_PT_019,SYN_SP_025,Primary_Surgery,No,Targeted_Combo,60,Male,IDH_mutant,Intact,Grade_3,16.0,Targeted panel TMB 10.3 mut/Mb (QC pass),58.9,0,待随访
+SYN_PT_020,SYN_SP_026,Primary_Surgery,Yes,Standard_SOC,32,Female,IDH_mutant,Homozygous_Deletion,Grade_4,11.2,Targeted panel TMB 3.2 mut/Mb (QC pass),31.1,1,已完成
+SYN_PT_021,SYN_SP_027,Primary_Surgery,Yes,Targeted_Combo,50,Male,IDH_mutant,Intact,Grade_3,21.6,Targeted panel TMB 3.9 mut/Mb (QC pass),50.5,0,已完成
+SYN_PT_022,SYN_SP_028,Primary_Surgery,Yes,Standard_SOC,70,Female,IDH_mutant,Intact,Grade_3,20.7,Targeted panel TMB 9.8 mut/Mb (QC pass),37.5,0,已完成
+SYN_PT_022,SYN_SP_029,Recurrent_Biopsy,Yes,Standard_SOC,71,Female,IDH_mutant,Intact,Grade_3,24.9,Repeat biopsy TMB 11.1 mut/Mb,37.5,0,已完成
+SYN_PT_023,SYN_SP_030,Primary_Surgery,Yes,Targeted_Combo,33,Male,IDH_mutant,Intact,Grade_3,21.1,Targeted panel TMB 4.7 mut/Mb (QC pass),52.9,0,已完成
+SYN_PT_024,SYN_SP_031,Primary_Surgery,Yes,Standard_SOC,61,Female,IDH_mutant,Intact,Grade_3,21.9,Targeted panel TMB 4.6 mut/Mb (QC pass),26.4,1,已完成
+SYN_PT_025,SYN_SP_032,Primary_Surgery,Yes,Targeted_Combo,50,Male,IDH_wildtype,Intact,Grade_4,34.6,Targeted panel TMB 6.4 mut/Mb (QC pass),28.2,0,已完成
+SYN_PT_026,SYN_SP_033,Primary_Surgery,Yes,Standard_SOC,45,Female,IDH_wildtype,Intact,Grade_4,44.8,Targeted panel TMB 5.7 mut/Mb (QC pass),9.2,1,已完成
+SYN_PT_026,SYN_SP_034,Recurrent_Biopsy,Yes,Standard_SOC,46,Female,IDH_wildtype,Intact,Grade_4,49.4,Repeat biopsy TMB 7.0 mut/Mb,9.2,1,已完成
+SYN_PT_027,SYN_SP_035,Primary_Surgery,Yes,Targeted_Combo,65,Male,IDH_wildtype,Homozygous_Deletion,Grade_4,48.2,Targeted panel TMB 4.6 mut/Mb (QC pass),12.8,1,已完成
+SYN_PT_028,SYN_SP_036,Primary_Surgery,Yes,Standard_SOC,31,Female,IDH_wildtype,Intact,Grade_4,27.0,Targeted panel TMB 7.6 mut/Mb (QC pass),9.0,1,已完成
+SYN_PT_029,SYN_SP_037,Primary_Surgery,Yes,Targeted_Combo,51,Male,IDH_wildtype,Intact,Grade_4,39.2,Targeted panel TMB 8.8 mut/Mb (QC pass),20.3,1,已完成
+SYN_PT_030,SYN_SP_038,Primary_Surgery,Yes,Standard_SOC,37,Female,IDH_wildtype,Homozygous_Deletion,Grade_4,46.7,Targeted panel TMB 3.9 mut/Mb (QC pass),13.9,1,已完成
+SYN_PT_030,SYN_SP_039,Recurrent_Biopsy,Yes,Standard_SOC,38,Female,IDH_wildtype,Homozygous_Deletion,Grade_4,54.4,Repeat biopsy TMB 5.2 mut/Mb,13.9,1,已完成
+SYN_PT_031,SYN_SP_040,Primary_Surgery,Yes,Targeted_Combo,56,Male,IDH_wildtype,Intact,Grade_4,24.0,Targeted panel TMB 5.2 mut/Mb (QC pass),23.4,1,已完成
+SYN_PT_032,SYN_SP_041,Primary_Surgery,Yes,Standard_SOC,48,Female,IDH_wildtype,Intact,Grade_4,43.6,Targeted panel TMB 9.8 mut/Mb (QC pass),21.2,1,已完成
+SYN_PT_033,SYN_SP_042,Primary_Surgery,Yes,Targeted_Combo,65,Male,IDH_wildtype,Homozygous_Deletion,Grade_4,28.0,Targeted panel TMB 8.8 mut/Mb (QC pass),31.6,0,已完成
+SYN_PT_033,SYN_SP_043,Recurrent_Biopsy,Yes,Targeted_Combo,66,Male,IDH_wildtype,Homozygous_Deletion,Grade_4,34.2,Repeat biopsy TMB 10.1 mut/Mb,31.6,0,已完成
+SYN_PT_034,SYN_SP_044,Primary_Surgery,Yes,Standard_SOC,31,Female,IDH_wildtype,Intact,Grade_4,23.1,Targeted panel TMB 2.2 mut/Mb (QC pass),19.4,1,已完成
+SYN_PT_035,SYN_SP_045,Primary_Surgery,No,Targeted_Combo,62,Male,IDH_wildtype,Intact,Grade_4,29.1,Targeted panel TMB 9.4 mut/Mb (QC pass),19.5,1,待随访
+SYN_PT_036,SYN_SP_046,Primary_Surgery,Yes,Standard_SOC,41,Female,IDH_wildtype,Homozygous_Deletion,Grade_4,47.6,Targeted panel TMB 4.7 mut/Mb (QC pass),10.5,1,已完成
+SYN_PT_037,SYN_SP_047,Primary_Surgery,Yes,Targeted_Combo,64,Male,IDH_wildtype,Intact,Grade_4,44.4,Targeted panel TMB 8.5 mut/Mb (QC pass),12.6,1,已完成
+SYN_PT_038,SYN_SP_048,Primary_Surgery,Yes,Standard_SOC,60,Female,IDH_wildtype,Intact,Grade_4,45.3,Targeted panel TMB 5.1 mut/Mb (QC pass),19.6,1,已完成
+SYN_PT_038,SYN_SP_049,Recurrent_Biopsy,Yes,Standard_SOC,61,Female,IDH_wildtype,Intact,Grade_4,53.2,Repeat biopsy TMB 6.4 mut/Mb,19.6,1,已完成
+SYN_PT_039,SYN_SP_050,Primary_Surgery,Yes,Targeted_Combo,67,Male,IDH_wildtype,Homozygous_Deletion,Grade_4,49.7,Targeted panel TMB 11.4 mut/Mb (QC pass),29.8,0,已完成
+SYN_PT_040,SYN_SP_051,Primary_Surgery,Yes,Standard_SOC,45,Female,IDH_wildtype,Intact,Grade_4,44.9,Targeted panel TMB 8.3 mut/Mb (QC pass),10.7,1,已完成
+SYN_PT_041,SYN_SP_052,Primary_Surgery,Yes,Targeted_Combo,57,Male,IDH_wildtype,Intact,Grade_4,41.1,Targeted panel TMB 5.0 mut/Mb (QC pass),32.4,0,已完成
+SYN_PT_041,SYN_SP_053,Recurrent_Biopsy,Yes,Targeted_Combo,58,Male,IDH_wildtype,Intact,Grade_4,48.0,Repeat biopsy TMB 6.3 mut/Mb,32.4,0,已完成
+SYN_PT_042,SYN_SP_054,Primary_Surgery,Yes,Standard_SOC,61,Female,IDH_wildtype,Homozygous_Deletion,Grade_4,34.5,Targeted panel TMB 9.7 mut/Mb (QC pass),26.2,0,已完成

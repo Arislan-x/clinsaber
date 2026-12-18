@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#F8F6F1" />
+  <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg?v=20261213-icon-gloss" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./assets/brand/favicon.png?v=20261213-icon-gloss" />
+  <link rel="alternate icon" href="./assets/brand/favicon.ico?v=20261213-icon-gloss" />
+  <meta name="description" content="ClinSaber Open Tool Ecosystem: built-in WSI, DICOM, and IGV workstations, live connections to OpenAI Codex, Google Gemini, and Zotero 7, and the zero-core-edit tool-pack.json specification." />
+  <title>Tool Ecosystem &amp; Connectors — ClinSaber Monograph</title>
+  <link rel="stylesheet" href="./styles.css?v=20261218h" />
+</head>
+<body data-title-en="Tool Ecosystem &amp; Connectors — ClinSaber Monograph" data-title-zh="开放工具生态与共建指南 — ClinSaber">
+  <a class="skip-link" href="#main-folio" data-en="Skip to main content" data-zh="跳至正文内容">Skip to main content</a>
+
+  <header class="masthead">
+    <div class="folio-wrap masthead-inner">
+      <a class="brand-mark" href="./index.html" aria-label="ClinSaber">
+        <svg class="brand-glyph" viewBox="8 5 48 54" aria-hidden="true">
+          <path fill="#1D5242" d="M 12.6 17.7 L 29.4 8.0 Q 32.0 6.5 34.6 8.0 L 51.4 17.7 Q 54.0 19.2 54.0 22.2 L 54.0 41.8 Q 54.0 44.8 51.4 46.3 L 41.13 52.23 L 44.0 35.0 L 33.25 16.01 L 33.25 30.68 A 4.5 4.5 0 0 0 30.75 30.68 L 30.75 16.01 L 20.0 35.0 L 22.87 52.23 L 12.6 46.3 Q 10.0 44.8 10.0 41.8 L 10.0 22.2 Q 10.0 19.2 12.6 17.7 Z" />
+          <circle fill="#C98E17" cx="32" cy="35" r="4.5" />
+        </svg>
+        <span class="brand-word-group">
+          <span class="brand-word">ClinSaber</span>
+          <span class="brand-edition">ACRI · V1.0</span>
+        </span>
+      </a>
+
+      <nav class="masthead-nav" aria-label="Primary navigation">
+        <a href="./index.html" data-en="Overview &amp; Evolution" data-zh="总览与演进">Overview &amp; Evolution</a>
+        <a href="./acri.html" data-en="ACRI Paradigm" data-zh="ACRI 理念">ACRI Paradigm</a>
+        <a href="./workspaces.html" data-en="Six Workspaces" data-zh="六大工作空间">Six Workspaces</a>
+        <a href="./ecosystem.html" aria-current="page" data-en="Tool Ecosystem" data-zh="工具生态">Tool Ecosystem</a>
+        <a href="./evaluation.html" data-en="Empirical Evaluation" data-zh="实证评测">Empirical Evaluation</a>
+        <a href="./guide.html" data-en="User Guide" data-zh="使用教程">User Guide</a>
+        <a href="./about.html" data-en="About &amp; Team" data-zh="关于我们">About &amp; Team</a>
+      </nav>
+
+      <button type="button" id="lang-toggle" class="lang-switch"><span class="lang-opt" lang="zh-CN">中文</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt is-active" lang="en">EN</span></button>
+    </div>
+  </header>
+
+  <main id="main-folio">
+    <!-- =====================================================================
+         HERO: Open Narrow-Waist Tool Ecosystem
+         ===================================================================== -->
+    <section class="hero-spread">
+      <div class="folio-wrap hero-grid">
+        <div class="hero-thesis">
+          <span class="eyebrow" data-en="OPEN TOOL ECOSYSTEM · NARROW-WAIST CONTRACT" data-zh="开放工具生态 · 统一接入契约">OPEN TOOL ECOSYSTEM · NARROW-WAIST CONTRACT</span>
+
+          <h1 data-en="Decode one clinical format. Inherit an entire research workstation." data-zh="解析一种专科格式，继承整座临床科研工作站。">Decode one clinical format. Inherit an entire research workstation.</h1>
+
+          <div class="prose">
+            <p data-en="No single core team can maintain every medical file format—from whole-slide pathology and CT/MRI DICOM series to genomic tracks and ECG waveforms. Through ClinSaber’s Narrow-Waist Tool-Pack Contract, any specialty reader that outputs specimen rows with a patient key automatically inherits local privacy protection, patient deduplication, R 4.6.2 biostatistics, guideline verification, spark re-checks, and bilingual manuscript sync." data-zh="没有任何单一团队能独自维护医学界的所有专有格式——从病理全切片、CT/MRI 序列到基因组轨迹与心电波形。通过 ClinSaber 的统一接入契约（tool-pack.json），任何专科解析工具只需输出“标本特征行 + 患者关联键”，即可自动继承本地隐私隔离、同患者去重、R 4.6.2 统计、指南冲突核验、灵感复核与双语文稿联动。">No single core team can maintain every medical file format—from whole-slide pathology and CT/MRI DICOM series to genomic tracks and ECG waveforms. Through ClinSaber’s Narrow-Waist Tool-Pack Contract, any specialty reader that outputs specimen rows with a patient key automatically inherits local privacy protection, patient deduplication, R 4.6.2 biostatistics, guideline verification, spark re-checks, and bilingual manuscript sync.</p>
+          </div>
+
+          <div class="action-row">
+            <a class="btn-ink" href="#join-spec" data-en="Contribute tools and rules" data-zh="工具与规则共建">Contribute tools and rules</a>
+            <a class="link-pine" href="#connected-partners">
+              <span data-en="Codex, Gemini &amp; Zotero Live Links" data-zh="查看 Codex、Gemini 与 Zotero 真机互联">Codex, Gemini &amp; Zotero Live Links</span>
+              <span class="arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        <figure class="hero-diagram-col">
+          <!-- Transparent-ground hairline architectural SVG (zero opaque boxes, regular-weight serif) -->
+          <svg class="svg-plate" viewBox="0 0 668 364" role="img" aria-labelledby="eco-svg-title">
+            <title id="eco-svg-title">ClinSaber Narrow-Waist Ecosystem Architecture Connecting Domain Readers, External Harnesses, and Six-Library Rigor</title>
+            <defs>
+              <marker id="eco-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#3F5E52" stroke-width="1.3" />
+              </marker>
+            </defs>
+
+            <!-- Left Column: Specialist Readers & Community Tool-Packs -->
+            <text x="16" y="20" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="1.2" fill="#5E6661">UPSTREAM MODALITY TOOLS</text>
+
+            <rect x="16" y="34" width="184" height="50" fill="none" stroke="#1C221F" stroke-width="1" />
+            <text x="26" y="54" font-family="Source Serif 4, Georgia, serif" font-size="13" font-weight="400" fill="#1B221F">Digital Pathology WSI</text>
+            <text x="26" y="71" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#5E6661">.tar / .svs · H&amp;E + DAB OD</text>
+
+            <rect x="16" y="96" width="184" height="50" fill="none" stroke="#1C221F" stroke-width="1" />
+            <text x="26" y="116" font-family="Source Serif 4, Georgia, serif" font-size="13" font-weight="400" fill="#1B221F">DICOM Part 10 Imaging</text>
+            <text x="26" y="133" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#5E6661">.dcm WW/WL · RANO · HU</text>
+
+            <rect x="16" y="158" width="184" height="50" fill="none" stroke="#1C221F" stroke-width="1" />
+            <text x="26" y="178" font-family="Source Serif 4, Georgia, serif" font-size="13" font-weight="400" fill="#1B221F">IGV Genomics Tracks</text>
+            <text x="26" y="195" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#5E6661">.vcf / .seg / .maf · TMB &amp; CNV</text>
+
+            <rect x="16" y="220" width="184" height="50" fill="none" stroke="#3F5E52" stroke-dasharray="4,3" stroke-width="1" />
+            <text x="26" y="240" font-family="Source Serif 4, Georgia, serif" font-size="12.8" font-weight="400" fill="#1B221F">Community tool-packs/</text>
+            <text x="26" y="257" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#5E6661">QuPath · PyRadiomics · ECG</text>
+
+            <!-- Center Waist: Narrow-Waist Contract (Hairline double-frame) -->
+            <rect x="232" y="62" width="168" height="182" fill="none" stroke="#3F5E52" stroke-width="1.4" />
+            <rect x="236" y="66" width="160" height="174" fill="none" stroke="#DCD8CE" stroke-width="0.8" />
+            <text x="316" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.8" letter-spacing="1.3" fill="#3F5E52">NARROW-WAIST SPEC</text>
+            <text x="316" y="116" text-anchor="middle" font-family="Source Serif 4, Georgia, serif" font-size="15.5" font-weight="400" fill="#1B221F">tool-pack.json</text>
+            <line x1="250" y1="128" x2="382" y2="128" stroke="#DCD8CE" stroke-width="1" />
+            <text x="316" y="149" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.3" fill="#272F2B">specimen_id + patient_key</text>
+            <text x="316" y="169" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.0" fill="#272F2B">HMAC-SHA256 schema_only</text>
+            <text x="316" y="189" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.3" fill="#272F2B">Quantitative Columns</text>
+            <text x="316" y="211" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#3F5E52">127.0.0.1 Loopback Only</text>
+
+            <!-- Animated Arrows Left -> Waist (Converging Upstream Modalities) -->
+            <g class="svg-flow-guide">
+              <line x1="200" y1="59" x2="229" y2="110" />
+              <line x1="200" y1="121" x2="229" y2="139" />
+              <line x1="200" y1="183" x2="229" y2="169" />
+              <line x1="200" y1="245" x2="229" y2="198" />
+            </g>
+            <g class="svg-flow-stream" marker-end="url(#eco-arr)">
+              <line x1="200" y1="59" x2="229" y2="110" />
+              <line x1="200" y1="121" x2="229" y2="139" />
+              <line x1="200" y1="183" x2="229" y2="169" />
+              <line x1="200" y1="245" x2="229" y2="198" />
+            </g>
+            <circle class="svg-flow-dot" r="2.1">
+              <animateMotion dur="2.3s" begin="0s" repeatCount="indefinite" path="M 200 59 L 228 108" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.1">
+              <animateMotion dur="2.3s" begin="-0.55s" repeatCount="indefinite" path="M 200 121 L 228 139" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.1">
+              <animateMotion dur="2.3s" begin="-1.1s" repeatCount="indefinite" path="M 200 183 L 228 169" />
+            </circle>
+            <circle class="svg-flow-dot" r="2.1">
+              <animateMotion dur="2.3s" begin="-1.65s" repeatCount="indefinite" path="M 200 245 L 228 199" />
+            </circle>
+
+            <!-- Right Column: Inherited Six-Library Capabilities -->
+            <text x="432" y="20" font-family="JetBrains Mono, monospace" font-size="9.5" letter-spacing="1.2" fill="#5E6661">INHERITED RIGOR (0 CODE)</text>
+            <rect x="432" y="34" width="220" height="236" fill="none" stroke="#1C221F" stroke-width="1" />
+            <text x="444" y="58" font-family="Source Serif 4, Georgia, serif" font-size="12.2" font-weight="400" fill="#1B221F">1. Patient Deduplication &amp; LMM</text>
+            <text x="444" y="74" font-family="JetBrains Mono, monospace" font-size="9" fill="#5E6661">Blocks multi-slide repeats</text>
+            <text x="444" y="104" font-family="Source Serif 4, Georgia, serif" font-size="12.2" font-weight="400" fill="#1B221F">2. R 4.6.2 + SciStat Engine</text>
+            <text x="444" y="120" font-family="JetBrains Mono, monospace" font-size="9" fill="#5E6661">Effect sizes, 95% CI &amp; SVG</text>
+            <text x="444" y="150" font-family="Source Serif 4, Georgia, serif" font-size="12.2" font-weight="400" fill="#1B221F">3. Specialty JSON Rule Packs</text>
+            <text x="444" y="166" font-family="JetBrains Mono, monospace" font-size="9" fill="#5E6661">Cross-modality conflict audit</text>
+            <text x="444" y="196" font-family="Source Serif 4, Georgia, serif" font-size="12.2" font-weight="400" fill="#1B221F">4. Time-Delayed Spark Engine</text>
+            <text x="444" y="212" font-family="JetBrains Mono, monospace" font-size="9" fill="#5E6661">Exploratory re-check as N grows</text>
+            <text x="444" y="242" font-family="Source Serif 4, Georgia, serif" font-size="12.2" font-weight="400" fill="#1B221F">5. Git Lineage &amp; Bilingual Chips</text>
+            <text x="444" y="258" font-family="JetBrains Mono, monospace" font-size="9" fill="#5E6661">Live A↔B manuscript sync</text>
+
+            <!-- Animated Arrow Waist -> Inherited Rigor -->
+            <line class="svg-flow-guide" x1="400" y1="153" x2="429" y2="153" />
+            <line class="svg-flow-stream" x1="400" y1="153" x2="429" y2="153" marker-end="url(#eco-arr)" />
+            <circle class="svg-flow-dot" r="2.3">
+              <animateMotion dur="1.8s" begin="-0.85s" repeatCount="indefinite" path="M 400 153 L 428 153" />
+            </circle>
+
+            <!-- Bottom Band: External AI Harnesses & Reference Sync -->
+            <line x1="16" y1="292" x2="652" y2="292" stroke="#1C221F" stroke-width="1" />
+            <text x="16" y="313" font-family="JetBrains Mono, monospace" font-size="9.2" letter-spacing="1.1" fill="#3F5E52">EXTERNAL AGENT &amp; REFERENCE INTEROPERABILITY (MCP STDIO + ACRI HTTP + PORT 23119)</text>
+            <text x="16" y="335" font-family="Source Serif 4, Georgia, serif" font-size="10.4" font-weight="400" fill="#1B221F">OpenAI Codex CLI/App · Google Gemini / Antigravity · Claude Code · Zotero 7 Sync · Local Qwen3-8B &amp; Llama-3.1-8B</text>
+            <line x1="16" y1="350" x2="652" y2="350" stroke="#DCD8CE" stroke-width="1" />
+          </svg>
+          <figcaption class="plate-caption">
+            <strong data-en="DIAGRAM I — THE NARROW-WAIST ECOSYSTEM CONTRACT." data-zh="架构图 I — 开放工具生态的统一接入契约。">DIAGRAM I — THE NARROW-WAIST ECOSYSTEM CONTRACT.</strong>
+            <span data-en=" Domain developers focus exclusively on reading proprietary medical formats; once rows enter Workspace 01 via tool-pack.json, ClinSaber supplies the entire statistical, evidentiary, and longitudinal discovery stack automatically." data-zh=" 领域开发者只需专注读取专有医学文件格式；数据一旦按 tool-pack.json 规范写入数据库，工作站自动赋予全套去重、统计、指南核验、灵感唤醒与文稿溯源能力。"> Domain developers focus exclusively on reading proprietary medical formats; once rows enter Workspace 01 via tool-pack.json, ClinSaber supplies the entire statistical, evidentiary, and longitudinal discovery stack automatically.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CHAPTER I: What Built-In Tools Ship Today (Read & Process)
+         ===================================================================== -->
+    <section id="builtin-tools" class="chapter-band">
+      <div class="folio-wrap editorial-grid">
+        <aside class="marginalia">
+          <span class="eyebrow" data-en="CHAPTER I · BUILT-IN SPECIALIST INSTRUMENTS" data-zh="第一章 · 开箱即用的六大内置专科仪器">CHAPTER I · BUILT-IN SPECIALIST INSTRUMENTS</span>
+          <h2 data-en="Read and process WSI, DICOM, and IGV right inside the workstation." data-zh="在站内直接“阅读 + 定量处理” WSI、DICOM 与 IGV。">Read and process WSI, DICOM, and IGV right inside the workstation.</h2>
+          <p class="prose" data-en="Open Specialist Tools &amp; Plugins in your local workstation and choose the tool for your file format." data-zh="在本机工作站打开「专科工具与插件」，按文件格式选择工具。">Open Specialist Tools &amp; Plugins in your local workstation and choose the tool for your file format.</p>
+          <div class="marginalia-meta">
+            <div data-en="RESEARCH-USE VIEWPORTS (NON-DIAGNOSTIC)" data-zh="科研专用交互阅片与定量台（非临床诊断器械）">RESEARCH-USE VIEWPORTS (NON-DIAGNOSTIC)</div>
+            <div data-en="Every built-in research instrument pairs an interactive optical, radiological, or genomic viewport with deterministic quantitative extraction into Git-versioned cohort tables (explicitly flagging fallback or uncalibrated metadata)." data-zh="每一台内置科研仪器都同时具备“站内交互式显微镜/影像/基因组研究阅片”与“确定性定量特征落库 + 患者级自动去重”两项能力（缺校准参数时显式标注，仅供科研分析）。">Every built-in research instrument pairs an interactive optical, radiological, or genomic viewport with deterministic quantitative extraction into Git-versioned cohort tables (explicitly flagging fallback or uncalibrated metadata).</div>
+          </div>
+        </aside>
+
+        <div>
+          <div class="ledger-index">
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="TOOL 01" data-zh="工具 01">TOOL 01</span>
+              <div>
+                <h3 class="ledger-title" data-en="Digital Pathology WSI Virtual Microscope" data-zh="数字病理 WSI 虚拟显微镜与形态学台">Digital Pathology WSI Virtual Microscope</h3>
+                <span class="ledger-sub" data-en="TAR / SVS / TIF / NDPI · OpenSlide" data-zh="TAR / SVS / TIF / NDPI · OpenSlide">TAR / SVS / TIF / NDPI · OpenSlide</span>
+              </div>
+              <div class="ledger-desc" data-en="Streams multi-level WSI pyramids on 127.0.0.1 without unpacking 100-GB archives. Features smooth pan-and-zoom up to 40×, a picture-in-picture macro overview navigator, physical micron scale bars, interactive Beer–Lambert Hematoxylin/DAB optical-density deconvolution heatmaps, interactive ROI H-Score (0–300) quantification, and batch patient-deduplicated cohort precipitation." data-zh="无需解压百 GB 级 .tar / .svs 归档，直接流式读取金字塔瓦片。配备无极平移缩放显微镜载物台、右上角全景导航缩略框、微米标尺、交互式苏木素/DAB 光密度反卷积热图、局部 ROI 四级数字 H-Score (0–300) 框选定量，并支持一键沉淀为患者级去重表。">Streams multi-level WSI pyramids on 127.0.0.1 without unpacking 100-GB archives. Features smooth pan-and-zoom up to 40×, a picture-in-picture macro overview navigator, physical micron scale bars, interactive Beer–Lambert Hematoxylin/DAB optical-density deconvolution heatmaps, interactive ROI H-Score (0–300) quantification, and batch patient-deduplicated cohort precipitation.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="TOOL 02" data-zh="工具 02">TOOL 02</span>
+              <div>
+                <h3 class="ledger-title" data-en="DICOM Part 10 Imaging &amp; Radiomics Research Bench" data-zh="DICOM 医学影像研究阅片与影像组学台">DICOM Part 10 Imaging &amp; Radiomics Research Bench</h3>
+                <span class="ledger-sub" data-en="DICOM 16-bit HU · RANO / RECIST, ROI Stats" data-zh="DICOM 16-bit HU · RANO / RECIST 与 ROI 统计">DICOM 16-bit HU · RANO / RECIST, ROI Stats</span>
+              </div>
+              <div class="ledger-desc" data-en="Native binary DICOM Part 10 research reader with four-corner metadata overlays, direct mouse-drag Window/Level contrast control, Brain/Subdural/Stroke/Lung/Bone presets, cine slice loop, 1D RECIST &amp; 2D orthogonal RANO calipers (explicitly flagging uncalibrated pixel spacing when DICOM spacing tags are absent), elliptical ROI HU histogram profiling, and batch first-order radiomics precipitation." data-zh="原生解析 DICOM Part 10 (.dcm) 16-bit HU 科研影像：配备四角元数据信息叠层、鼠标拖拽无级调窗与脑/肺/骨窗预设、自动序列播放、单径 RECIST 与双径正交 RANO 研究卡尺（当文件缺失像素间距标签时显式标记 uncalibrated，不作临床诊断测量）、椭圆 ROI 灰度直方图统计，以及一阶影像组学特征批量落库。">Native binary DICOM Part 10 research reader with four-corner metadata overlays, direct mouse-drag Window/Level contrast control, Brain/Subdural/Stroke/Lung/Bone presets, cine slice loop, 1D RECIST &amp; 2D orthogonal RANO calipers (explicitly flagging uncalibrated pixel spacing when DICOM spacing tags are absent), elliptical ROI HU histogram profiling, and batch first-order radiomics precipitation.</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="TOOL 03" data-zh="工具 03">TOOL 03</span>
+              <div>
+                <h3 class="ledger-title" data-en="IGV Multi-Track Variant Browser &amp; OncoPrint" data-zh="IGV 多轨基因组变异浏览器与变异矩阵台">IGV Multi-Track Variant Browser &amp; OncoPrint</h3>
+                <span class="ledger-sub" data-en="VCF / SEG / BED / MAF · GRCh38" data-zh="VCF / SEG / BED / MAF · GRCh38">VCF / SEG / BED / MAF · GRCh38</span>
+              </div>
+              <div class="ledger-desc" data-en="Displays chromosome cytoband ideograms, variant-level VAF/DP tracks with a simulated VAF-proportional read-pileup preview synthesized from VCF/MAF calls, RefSeq exon-intron transcripts, multi-sample copy-number log2Ratio heatmaps, and a cohort OncoPrint matrix—precipitating multi-sample VCF/MAF/SEG files into deduplicated patient molecular tables (with heuristic summaries explicitly labelled)." data-zh="同屏展示染色体条带定位图（Ideogram）、基于 VCF/MAF 位点与 VAF% 比例生成的模拟读段堆叠预览轨（无需载入原始 BAM）、RefSeq 外显子转录本结构、多样本拷贝数 log2Ratio 热图轨与队列 OncoPrint 突变矩阵，一键将初发/复发多样本 VCF/MAF/SEG 沉淀为独立患者分子分型表（启发式指标显式标注）。">Displays chromosome cytoband ideograms, variant-level VAF/DP tracks with a simulated VAF-proportional read-pileup preview synthesized from VCF/MAF calls, RefSeq exon-intron transcripts, multi-sample copy-number log2Ratio heatmaps, and a cohort OncoPrint matrix—precipitating multi-sample VCF/MAF/SEG files into deduplicated patient molecular tables (with heuristic summaries explicitly labelled).</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="TOOL 04" data-zh="工具 04">TOOL 04</span>
+              <div>
+                <h3 class="ledger-title" data-en="Declarative Multi-Specialty Evidence Verifier" data-zh="多专科声明式显式证据核验器">Declarative Multi-Specialty Evidence Verifier</h3>
+                <span class="ledger-sub" data-en="Neuro-Oncology, Oncology, Cardiology, ICU" data-zh="神外神经病理 · 实体瘤 · 心内 · 急危重症">Neuro-Oncology, Oncology, Cardiology, ICU</span>
+              </div>
+              <div class="ledger-desc" data-en="Audits patient rows against authored JSON guideline rule packs linked to PubMed/DOI citations—flagging grading conflicts, pharmacogenomic alerts (such as CYP2C19 *2/*2 clopidogrel metabolism), borderline methylation QC, and incomplete molecular workups (benchmark concordance measures deterministic fidelity to encoded rule packs rather than prospective clinical diagnostic accuracy)." data-zh="将队列每一行观测值与关联 DOI 文献的声明式 JSON 指南规则包逐条核对——检出肿瘤分子分级冲突、心内药物基因组提示（如 CYP2C19 *2/*2 氯吡格雷代谢）、甲基化质控临界值与待补测分子项（评测一致性反映对编码规则包的确定性执行保真度，不等同于前瞻性临床诊断准确率）。">Audits patient rows against authored JSON guideline rule packs linked to PubMed/DOI citations—flagging grading conflicts, pharmacogenomic alerts (such as CYP2C19 *2/*2 clopidogrel metabolism), borderline methylation QC, and incomplete molecular workups (benchmark concordance measures deterministic fidelity to encoded rule packs rather than prospective clinical diagnostic accuracy).</div>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="TOOL 05–06" data-zh="工具 05–06">TOOL 05–06</span>
+              <div>
+                <h3 class="ledger-title" data-en="RStudio 4.6.2 IDE, Audited R Skill Forge &amp; Markup Compiler" data-zh="RStudio 4.6.2 编程台、R 技能审计锻造台与源码编译器">RStudio 4.6.2 IDE, Audited R Skill Forge &amp; Markup Compiler</h3>
+                <span class="ledger-sub" data-en="R 4.6.2 / Lexer &amp; PHI Audit · HTML / MD / DOCX / PPTX" data-zh="R 4.6.2 / 词法与隐私审计 · HTML / MD / DOCX / PPTX">R 4.6.2 / Lexer &amp; PHI Audit · HTML / MD / DOCX / PPTX</span>
+              </div>
+              <div class="ledger-desc" data-en="Write custom biostatistical R scripts interactively or let the Forge synthesize and dry-run new R plugins inside a lexer-audited, secret-stripped temporary working directory (non-OS sandbox) with PHI scanning across summary.csv, derived.csv, stdout, and SVG text, paired with an HTML/Markdown compiler and ClinicalTrials.gov eligibility browser." data-zh="内置免配置便携 R 4.6.2 交互开发台与配备“词法级静态审计 + 去密钥临时目录执行（非 OS 级沙箱）+ summary/derived/stdout/SVG 全通道隐私筛查”的 R 技能审计锻造台，并配齐双栏 HTML/Markdown 编译器与 ClinicalTrials.gov 检索器。">Write custom biostatistical R scripts interactively or let the Forge synthesize and dry-run new R plugins inside a lexer-audited, secret-stripped temporary working directory (non-OS sandbox) with PHI scanning across summary.csv, derived.csv, stdout, and SVG text, paired with an HTML/Markdown compiler and ClinicalTrials.gov eligibility browser.</div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CHAPTER II: What External Agents & Clinical Systems Connect Live
+         ===================================================================== -->
+    <section id="connected-partners" class="chapter">
+      <div class="folio-wrap editorial-grid">
+        <aside class="marginalia">
+          <span class="eyebrow" data-en="CHAPTER II · PROTOCOL &amp; LOCAL BRIDGE INTEROPERABILITY" data-zh="第二章 · 协议兼容与本地桥接互通（区分受控实验与连接验证）">CHAPTER II · PROTOCOL &amp; LOCAL BRIDGE INTEROPERABILITY</span>
+          <h2 data-en="Compatible with Codex, Gemini, Claude &amp; MCP clients; bridged locally to Zotero &amp; research readers." data-zh="通过标准协议兼容 Codex、Gemini、Claude 等 MCP 客户端，并与本机 Zotero 及科研阅片工具桥接。">Compatible with Codex, Gemini, Claude &amp; MCP clients; bridged locally to Zotero &amp; research readers.</h2>
+        </aside>
+
+        <div>
+          <div class="folio-table-wrap">
+            <table class="folio-table">
+              <thead>
+                <tr>
+                  <th data-en="Connected System" data-zh="外部智能体 / 科研软件">Connected System</th>
+                  <th data-en="Protocol &amp; Port" data-zh="连接协议与本机端点">Protocol &amp; Port</th>
+                  <th data-en="Verified Synergy &amp; Control Scope" data-zh="真机协同与控制效果">Verified Synergy &amp; Control Scope</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-label="Connected System" data-label-en="Connected System" data-label-zh="外部系统"><strong>OpenAI Codex (CLI &amp; App)</strong></td>
+                  <td data-label="Protocol &amp; Port" data-label-en="Protocol &amp; Port" data-label-zh="连接协议"><code>MCP stdio (server/mcp.mjs)</code></td>
+                  <td data-label="Control Scope" data-label-en="Control Scope" data-label-zh="协同范围" data-en="Codex can use MCP to inspect the six workspaces, check cohorts against guideline packs, save cleaned patient tables, and run R analyses under the project's access policy." data-zh="Codex 可通过 MCP 查看六库、调用指南核验器、保存清洗后的患者表并运行 R 分析，工具调用遵循课题的访问策略。">Codex can use MCP to inspect the six workspaces, check cohorts against guideline packs, save cleaned patient tables, and run R analyses under the project's access policy.</td>
+                </tr>
+                <tr>
+                  <td data-label="Connected System" data-label-en="Connected System" data-label-zh="外部系统"><strong>Gemini / Antigravity · WorkBuddy · Claude &amp; Cursor</strong></td>
+                  <td data-label="Protocol &amp; Port" data-label-en="Protocol &amp; Port" data-label-zh="连接协议"><code>MCP stdio / ACRI HTTP</code></td>
+                  <td data-label="Control Scope" data-label-en="Control Scope" data-label-zh="协同范围" data-en="Clients that support MCP over stdio can register the same server. Agents with local HTTP access can discover and call the workstation's tools through ACRI." data-zh="支持 MCP stdio 的客户端可以注册同一服务。能访问本机 HTTP 接口的智能体可通过 ACRI 发现并调用工作站工具。">Clients that support MCP over stdio can register the same server. Agents with local HTTP access can discover and call the workstation's tools through ACRI.</td>
+                </tr>
+                <tr>
+                  <td data-label="Connected System" data-label-en="Connected System" data-label-zh="外部系统"><strong>Zotero 7 Reference Manager</strong></td>
+                  <td data-label="Protocol &amp; Port" data-label-en="Protocol &amp; Port" data-label-zh="连接协议"><code>zotero.sqlite + 127.0.0.1:23119</code></td>
+                  <td data-label="Control Scope" data-label-en="Control Scope" data-label-zh="协同范围" data-en="Auto-discovers custom prefs.js data directories for zero-lock read-only SQLite collection pull, pushes project citations directly into a running Zotero client via Connector API v3, and round-trips .bib/.ris/CSL-JSON." data-zh="自动识别 prefs.js 自定义数据目录并以零锁冲突只读快照拉取 Zotero 文献夹；当 Zotero 客户端运行时可通过 23119 端口反向推入课题文献，同时兼容 .bib / .ris / CSL-JSON。">Auto-discovers custom prefs.js data directories for zero-lock read-only SQLite collection pull, pushes project citations directly into a running Zotero client via Connector API v3, and round-trips .bib/.ris/CSL-JSON.</td>
+                </tr>
+                <tr>
+                  <td data-label="Connected System" data-label-en="Connected System" data-label-zh="外部系统"><strong>OpenSlide &amp; Local WSI Pyramids</strong></td>
+                  <td data-label="Protocol &amp; Port" data-label-en="Protocol &amp; Port" data-label-zh="连接协议"><code>127.0.0.1 Read-Only Bridge + .svs/.ndpi/.tar</code></td>
+                  <td data-label="Control Scope" data-label-en="Control Scope" data-label-zh="协同范围" data-en="Streams multi-level WSI pyramids locally without unpacking TAR archives: extracts stain optical-density morphometry on 127.0.0.1 (explicitly flagging unavailable fallback metrics), hashes patient keys via per-install HMAC-SHA256, and intercepts multi-slide repeat observations before inference." data-zh="在 127.0.0.1 本机直接流式读取 .svs / .ndpi / .tar 多层级病理切片金字塔：免解包提取染色光密度指标（无 Python/OpenSlide 时诚实标注不可用），按机随机盐 HMAC-SHA256 假名化患者键，并在统计推断前拦截同一患者多张切片的重复计数。">Streams multi-level WSI pyramids locally without unpacking TAR archives: extracts stain optical-density morphometry on 127.0.0.1 (explicitly flagging unavailable fallback metrics), hashes patient keys via per-install HMAC-SHA256, and intercepts multi-slide repeat observations before inference.</td>
+                </tr>
+                <tr>
+                  <td data-label="Connected System" data-label-en="Connected System" data-label-zh="外部系统"><strong>IGV Desktop &amp; QuPath / CellProfiler</strong></td>
+                  <td data-label="Protocol &amp; Port" data-label-en="Protocol &amp; Port" data-label-zh="连接协议"><code>127.0.0.1:60151 + tool-packs/</code></td>
+                  <td data-label="Control Scope" data-label-en="Control Scope" data-label-zh="协同范围" data-en="Synchronizes genomic locus jumps (goto chr:start-end) with desktop IGV over port 60151 and aggregates QuPath/CellProfiler single-cell TSV exports into patient-level cohorts." data-zh="通过本机 60151 端口与 IGV 桌面客户端同步基因组位点跳转，并通过社区样板包自动将 QuPath / CellProfiler 单细胞检测表聚合为患者级统计队列。">Synchronizes genomic locus jumps (goto chr:start-end) with desktop IGV over port 60151 and aggregates QuPath/CellProfiler single-cell TSV exports into patient-level cohorts.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <section id="external-agents" class="agent-setup" aria-labelledby="agent-setup-title">
+            <div class="agent-setup-intro">
+              <h3 id="agent-setup-title" class="agent-setup-title" data-en="Connect an external agent" data-zh="接入外部智能体">Connect an external agent</h3>
+              <p class="agent-setup-lead" data-en="Start ClinSaber and the agent client on the same computer. In ClinSaber, open Settings → External Agents &amp; MCP." data-zh="在同一台电脑启动 ClinSaber 和外部客户端。在 ClinSaber 中打开「设置 → 外部智能体接管」。">Start ClinSaber and the agent client on the same computer. In ClinSaber, open Settings → External Agents &amp; MCP.</p>
+              <dl class="agent-mode-list">
+                <div class="agent-mode-row">
+                  <dt data-en="For this task" data-zh="只处理当前任务">For this task</dt>
+                  <dd data-en="Copy the HTTP connection prompt and give it to a session that can make requests on this computer." data-zh="复制 HTTP 接管指令，发给能在本机发起请求的智能体会话。">Copy the HTTP connection prompt and give it to a session that can make requests on this computer.</dd>
+                </div>
+                <div class="agent-mode-row">
+                  <dt data-en="For repeated use" data-zh="长期使用">For repeated use</dt>
+                  <dd data-en="Register ClinSaber once as a local STDIO MCP server. A session that can edit its own local settings can use the setup prompt, or choose a connection format and client below." data-zh="把 ClinSaber 注册为本机 STDIO MCP 服务。能修改本机客户端设置的智能体可用「交给智能体配置」代办，也可按下方连接形式与客户端手动添加。">Register ClinSaber once as a local STDIO MCP server. A session that can edit its own local settings can use the setup prompt, or choose a connection format and client below.</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="agent-switcher" data-tab-group="agent-setup" data-tab-query="agent">
+              <div class="agent-tabs" role="tablist" aria-labelledby="agent-setup-title">
+                <button type="button" id="agent-tab-json" role="tab" class="agent-tab" aria-controls="agent-panel-json" aria-selected="true" data-tab-view="json">
+                  <span class="agent-tab-title" data-en="MCP JSON" data-zh="JSON 配置">MCP JSON</span>
+                  <span class="agent-tab-sub" data-en="WorkBuddy · AGY · Cursor" data-zh="WorkBuddy · AGY · Cursor">WorkBuddy · AGY · Cursor</span>
+                </button>
+                <button type="button" id="agent-tab-form" role="tab" class="agent-tab" aria-controls="agent-panel-form" aria-selected="false" tabindex="-1" data-tab-view="form">
+                  <span class="agent-tab-title" data-en="Desktop Form" data-zh="桌面表单">Desktop Form</span>
+                  <span class="agent-tab-sub" data-en="Qwen · Doubao · DeepSeek · Codex" data-zh="千问 · 豆包 · DeepSeek · Codex">Qwen · Doubao · DeepSeek · Codex</span>
+                </button>
+                <button type="button" id="agent-tab-cli" role="tab" class="agent-tab" aria-controls="agent-panel-cli" aria-selected="false" tabindex="-1" data-tab-view="cli">
+                  <span class="agent-tab-title" data-en="Terminal CLI" data-zh="命令行注册">Terminal CLI</span>
+                  <span class="agent-tab-sub" data-en="Codex · AGY · Claude Code" data-zh="Codex · AGY · Claude Code">Codex · AGY · Claude Code</span>
+                </button>
+                <button type="button" id="agent-tab-http" role="tab" class="agent-tab" aria-controls="agent-panel-http" aria-selected="false" tabindex="-1" data-tab-view="http">
+                  <span class="agent-tab-title" data-en="Local HTTP" data-zh="本机 HTTP">Local HTTP</span>
+                  <span class="agent-tab-sub" data-en="One-off task · ACRI API" data-zh="单次任务 · ACRI 接口">One-off task · ACRI API</span>
+                </button>
+              </div>
+
+              <!-- Sub-page 1: MCP JSON (mcpServers) -->
+              <div id="agent-panel-json" class="agent-panel" role="tabpanel" aria-labelledby="agent-tab-json" tabindex="0">
+                <dl class="agent-client-list">
+                  <div class="agent-client-row">
+                    <dt>WorkBuddy</dt>
+                    <dd data-en="Open Connectors → Custom Connectors. Open the MCP configuration and merge the clinsaber entry below into mcpServers." data-zh="进入「连接器 → 自定义连接器」，打开 MCP 配置，将下方 JSON 中的 clinsaber 条目合并到 mcpServers。">Open Connectors → Custom Connectors. Open the MCP configuration and merge the clinsaber entry below into mcpServers.</dd>
+                  </div>
+                  <div class="agent-client-row">
+                    <dt>Antigravity (AGY)</dt>
+                    <dd data-en="Open Customizations → Installed → MCP Servers → Copy Config File Path, then merge the JSON entry below into that file." data-zh="通过「Customizations → Installed → MCP Servers → Copy Config File Path」找到配置文件，合并下方 JSON 条目。">Open Customizations → Installed → MCP Servers → Copy Config File Path, then merge the JSON entry below into that file.</dd>
+                  </div>
+                  <div class="agent-client-row">
+                    <dt>Claude Desktop / Cursor</dt>
+                    <dd data-en="Open the client's MCP configuration file and merge the clinsaber entry below into mcpServers." data-zh="打开客户端的 MCP 配置文件，将下方 JSON 中的 clinsaber 条目合并到 mcpServers。">Open the client's MCP configuration file and merge the clinsaber entry below into mcpServers.</dd>
+                  </div>
+                </dl>
+
+                <div class="code-folio">
+                  <div class="code-folio-head">
+                    <span data-en="STDIO · MCPSERVERS JSON" data-zh="STDIO 配置 · mcpServers JSON">STDIO · MCPSERVERS JSON</span>
+                    <button type="button" data-copy-target="universal-mcp-json-block" class="link-pine" data-en="Copy JSON →" data-zh="复制 JSON →">Copy JSON →</button>
+                  </div>
+                  <pre id="universal-mcp-json-block"><code>{
+  "mcpServers": {
+    "clinsaber": {
+      "command": "C:/ClinSaber/.runtime/node/node.exe",
+      "args": ["C:/ClinSaber/server/mcp.mjs"],
+      "env": {
+        "CLINSABER_API_URL": "http://127.0.0.1:4311",
+        "CLINSABER_PROJECT_ID": "__active__"
+      }
+    }
+  }
+}</code></pre>
+                </div>
+              </div>
+
+              <!-- Sub-page 2: Desktop Form & Single-Line Launch -->
+              <div id="agent-panel-form" class="agent-panel" role="tabpanel" aria-labelledby="agent-tab-form" tabindex="0" hidden>
+                <dl class="agent-client-list">
+                  <div class="agent-client-row">
+                    <dt data-en="QwenWork" data-zh="千问办公">QwenWork</dt>
+                    <dd data-en="Open Extensions → Connectors → Add → Enter configuration manually. Select STDIO and paste the full launch command below into Command." data-zh="进入「扩展 → 连接器 → 添加 → 手动填写配置」，选择 STDIO，把下方整行启动命令填入「命令」。">Open Extensions → Connectors → Add → Enter configuration manually. Select STDIO and paste the full launch command below into Command.</dd>
+                  </div>
+                  <div class="agent-client-row">
+                    <dt data-en="Doubao Work" data-zh="豆包工作">Doubao Work</dt>
+                    <dd data-en="In the desktop Work mode, open Plugins → Add → New custom connector. Select STDIO and fill in the command and argument separately. Enable the connector and choose Local Computer for the work task." data-zh="在电脑端的工作模式打开「插件 → 添加 → 新建自定义连接器」，选择 STDIO，分别填写下方命令和参数。启用后，在「本地电脑」工作任务中使用。">In the desktop Work mode, open Plugins → Add → New custom connector. Select STDIO and fill in the command and argument separately. Enable the connector and choose Local Computer for the work task.</dd>
+                  </div>
+                  <div class="agent-client-row">
+                    <dt>DeepSeek Harness</dt>
+                    <dd data-en="In the locally running Desktop or Web client, add an MCP server in Settings. Select STDIO and fill in the command, argument, and environment variables below." data-zh="在本机运行的桌面端或 Web 客户端中，通过设置添加 MCP 服务器。选择 STDIO，填写下方命令、参数和环境变量。">In the locally running Desktop or Web client, add an MCP server in Settings. Select STDIO and fill in the command, argument, and environment variables below.</dd>
+                  </div>
+                  <div class="agent-client-row">
+                    <dt>Codex</dt>
+                    <dd data-en="Open Settings → MCP servers → Add server. Choose STDIO, fill in the command and argument below, save, and restart. The desktop and CLI share configuration on the same host." data-zh="打开「设置 → MCP servers → Add server」，选 STDIO，填入下方命令和参数，保存后重启。同一宿主上的桌面版与 CLI 共用配置。">Open Settings → MCP servers → Add server. Choose STDIO, fill in the command and argument below, save, and restart. The desktop and CLI share configuration on the same host.</dd>
+                  </div>
+                </dl>
+
+                <div class="agent-code-stack">
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <span data-en="FULL LAUNCH COMMAND · SINGLE-FIELD FORM (E.G. QWENWORK)" data-zh="整行启动命令 · 单栏表单（如千问办公）">FULL LAUNCH COMMAND · SINGLE-FIELD FORM (E.G. QWENWORK)</span>
+                      <button type="button" data-copy-target="acri-stdio-command" class="link-pine" data-en="Copy command →" data-zh="复制启动命令 →">Copy command →</button>
+                    </div>
+                    <pre id="acri-stdio-command"><code>"C:/ClinSaber/.runtime/node/node.exe" "C:/ClinSaber/server/mcp.mjs"</code></pre>
+                  </div>
+
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <span data-en="SEPARATE STDIO FIELDS · DOUBAO / DEEPSEEK / CODEX" data-zh="分栏填写字段 · 豆包工作 / DeepSeek / Codex">SEPARATE STDIO FIELDS · DOUBAO / DEEPSEEK / CODEX</span>
+                      <button type="button" data-copy-target="universal-mcp-json-block" class="link-pine" data-en="Copy JSON →" data-zh="复制 JSON →">Copy JSON →</button>
+                    </div>
+                    <dl class="code-kv-list">
+                      <div class="code-kv-row">
+                        <dt id="stdio-key-cmd">command</dt>
+                        <dd><code id="stdio-field-cmd">C:/ClinSaber/.runtime/node/node.exe</code></dd>
+                        <dd class="code-kv-action"><button type="button" data-copy-target="stdio-field-cmd" aria-describedby="stdio-key-cmd" class="link-pine" data-en="Copy" data-zh="复制">Copy</button></dd>
+                      </div>
+                      <div class="code-kv-row">
+                        <dt id="stdio-key-args">args</dt>
+                        <dd><code id="stdio-field-args">C:/ClinSaber/server/mcp.mjs</code></dd>
+                        <dd class="code-kv-action"><button type="button" data-copy-target="stdio-field-args" aria-describedby="stdio-key-args" class="link-pine" data-en="Copy" data-zh="复制">Copy</button></dd>
+                      </div>
+                      <div class="code-kv-row">
+                        <dt id="stdio-key-env">env</dt>
+                        <dd><code id="stdio-field-env">CLINSABER_API_URL=http://127.0.0.1:4311
+CLINSABER_PROJECT_ID=__active__</code></dd>
+                        <dd class="code-kv-action"><button type="button" data-copy-target="stdio-field-env" aria-describedby="stdio-key-env" class="link-pine" data-en="Copy" data-zh="复制">Copy</button></dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-page 3: Terminal CLI Registration -->
+              <div id="agent-panel-cli" class="agent-panel" role="tabpanel" aria-labelledby="agent-tab-cli" tabindex="0" hidden>
+                <p class="agent-panel-note" data-en="Choose the command for your CLI. Run the Claude Code command from the workspace in which you will use ClinSaber." data-zh="按客户端选一条命令在终端运行。Claude Code 的命令请在需要使用 ClinSaber 的工作区目录运行。">Choose the command for your CLI. Run the Claude Code command from the workspace in which you will use ClinSaber.</p>
+
+                <div class="agent-code-stack">
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <span id="codex-command-title">Codex</span>
+                      <button type="button" data-copy-target="codex-mcp-cmd-block" aria-describedby="codex-command-title" class="link-pine" data-en="Copy command →" data-zh="复制命令 →">Copy command →</button>
+                    </div>
+                    <pre id="codex-mcp-cmd-block"><code>codex mcp add clinsaber -- "C:/ClinSaber/.runtime/node/node.exe" "C:/ClinSaber/server/mcp.mjs"</code></pre>
+                  </div>
+
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <span id="agy-command-title">Antigravity (AGY)</span>
+                      <button type="button" data-copy-target="agy-mcp-cmd-block" aria-describedby="agy-command-title" class="link-pine" data-en="Copy command →" data-zh="复制命令 →">Copy command →</button>
+                    </div>
+                    <pre id="agy-mcp-cmd-block"><code>agy mcp add clinsaber "C:/ClinSaber/.runtime/node/node.exe" "C:/ClinSaber/server/mcp.mjs"</code></pre>
+                  </div>
+
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <span id="claude-command-title">Claude Code</span>
+                      <button type="button" data-copy-target="claude-mcp-cmd-block" aria-describedby="claude-command-title" class="link-pine" data-en="Copy command →" data-zh="复制命令 →">Copy command →</button>
+                    </div>
+                    <pre id="claude-mcp-cmd-block"><code>claude mcp add --transport stdio clinsaber -- "C:/ClinSaber/.runtime/node/node.exe" "C:/ClinSaber/server/mcp.mjs"</code></pre>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-page 4: Local HTTP Discovery -->
+              <div id="agent-panel-http" class="agent-panel" role="tabpanel" aria-labelledby="agent-tab-http" tabindex="0" hidden>
+                <p class="agent-panel-note" data-en="For a single task, copy the HTTP connection prompt from Settings → External Agents &amp; MCP. For direct ACRI calls, make a GET request from the computer running ClinSaber to inspect available tools and how to call them." data-zh="只处理当前任务时，可直接在「设置 → 外部智能体接管」复制 HTTP 接管指令。通过 ACRI HTTP 直连时，在运行 ClinSaber 的电脑上向下方地址发送 GET 请求，查看可用工具和调用方式。">For a single task, copy the HTTP connection prompt from Settings → External Agents &amp; MCP. For direct ACRI calls, make a GET request from the computer running ClinSaber to inspect available tools and how to call them.</p>
+
+                <div class="code-folio">
+                  <div class="code-folio-head">
+                    <span data-en="ACRI HTTP MANIFEST · LOCAL GET ENDPOINT" data-zh="本机 HTTP 工具发现接口 · GET">ACRI HTTP MANIFEST · LOCAL GET ENDPOINT</span>
+                    <button type="button" data-copy-target="acri-http-manifest-block" class="link-pine" data-en="Copy URL →" data-zh="复制地址 →">Copy URL →</button>
+                  </div>
+                  <pre id="acri-http-manifest-block"><code>http://127.0.0.1:4311/api/acri/manifest</code></pre>
+                </div>
+              </div>
+
+              <p class="agent-setup-footnote" data-en="Use clinsaber as the server name, or reuse your existing ClinSaber entry. Examples use Windows paths and port 4311—replace them with your full Node and server/mcp.mjs paths and the address shown in ClinSaber (third-party client menu paths verified 2026-12)." data-zh="服务名称可用 clinsaber；已经添加过 ClinSaber 时沿用原条目。示例使用 Windows 路径和 4311 端口，填写时请换成你电脑上的 Node、server/mcp.mjs 完整路径以及工作站显示的地址（第三方客户端菜单路径核验于 2026-12）。">Use clinsaber as the server name, or reuse your existing ClinSaber entry. Examples use Windows paths and port 4311—replace them with your full Node and server/mcp.mjs paths and the address shown in ClinSaber (third-party client menu paths verified 2026-12).</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         CHAPTER III: Specialty Tools and Guideline Rules
+         ===================================================================== -->
+    <section id="join-spec" class="chapter-band">
+      <div class="folio-wrap editorial-grid">
+        <aside class="marginalia">
+          <span class="eyebrow" data-en="CHAPTER III" data-zh="第三章">CHAPTER III</span>
+          <h2 data-en="Contribute specialty tools and guideline rules" data-zh="共建专科工具与指南规则">Contribute specialty tools and guideline rules</h2>
+          <div class="prose">
+            <p data-en="Add your department's specialty tools and guideline criteria to the workstation as reusable packs." data-zh="把科室已有的专科工具和指南判据做成可复用的工具包与规则包，加入本机工作站。">Add your department's specialty tools and guideline criteria to the workstation as reusable packs.</p>
+          </div>
+        </aside>
+
+        <div>
+          <div class="ledger-index">
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="Tool pack" data-zh="工具包">Tool pack</span>
+              <div>
+                <h3 class="ledger-title" data-en="Add a specialty tool" data-zh="添加专科工具">Add a specialty tool</h3>
+                <span class="ledger-sub">Python / Node Script or 127.0.0.1 HTTP</span>
+              </div>
+              <div class="ledger-desc" data-en="Create tool-packs/&lt;your-tool&gt;/tool-pack.json declaring input parameters, accepted file formats, and narrowWaist.patientKeyField, alongside a short Python/Node extractor or 127.0.0.1 microservice. ClinSaber auto-renders the bilingual UI bench in Workspace 06, hashes patient identifiers via local HMAC-SHA256, deduplicates repeat specimens, and unlocks R 4.6.2 + Spark Awakening." data-zh="在 tool-packs/&lt;工具名&gt;/ 下放置一份 tool-pack.json（声明参数表单与 narrowWaist.patientKeyField 独立患者键）及您的 Python/Node 提取脚本（或直接在界面挂载 127.0.0.1 本地微服务）。第 6 工作空间会自动渲染双语参数界面，自动执行本地 HMAC-SHA256 假名化、同患者去重并接通 R 4.6.2 与跨时间灵感唤醒。">Create tool-packs/&lt;your-tool&gt;/tool-pack.json declaring input parameters, accepted file formats, and narrowWaist.patientKeyField, alongside a short Python/Node extractor or 127.0.0.1 microservice. ClinSaber auto-renders the bilingual UI bench in Workspace 06, hashes patient identifiers via local HMAC-SHA256, deduplicates repeat specimens, and unlocks R 4.6.2 + Spark Awakening.</div>
+              <details class="reference-details">
+                <summary data-en="Tool pack template" data-zh="工具包模板">Tool pack template</summary>
+                <div class="reference-example">
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <code>tool-packs/my-ecg-hrv/tool-pack.json</code>
+                      <button type="button" data-copy-target="toolpack-manifest-block" class="link-pine" data-en="Copy template →" data-zh="复制模板 →">Copy template →</button>
+                    </div>
+                    <pre id="toolpack-manifest-block"><code>{
+  "id": "my-ecg-hrv",
+  "version": "1.0.0",
+  "modality": "12-Lead ECG Waveform",
+  "name": { "zh": "心电波形 HRV 定量提取器", "en": "12-Lead ECG HRV Extractor" },
+  "acceptedFormats": [".edf", ".xml", ".csv"],
+  "narrowWaist": {
+    "specimenField": "recording_id",
+    "patientKeyField": "patient_id",
+    "privacyMode": "schema_only",
+    "outputs": ["heart_rate_bpm", "sdnn_ms", "rmssd_ms", "qtc_bazett_ms"]
+  },
+  "parameters": [
+    { "name": "samplingHz", "label": { "zh": "采样率 (Hz)", "en": "Sampling Rate (Hz)" }, "type": "number", "default": 500 }
+  ],
+  "connector": { "type": "local_script", "runtime": "python", "entry": "extract_hrv.py" }
+}</code></pre>
+                  </div>
+                </div>
+              </details>
+            </article>
+
+            <article class="ledger-entry">
+              <span class="ledger-num" data-en="Rule pack" data-zh="规则包">Rule pack</span>
+              <div>
+                <h3 class="ledger-title" data-en="Add clinical guideline rules" data-zh="添加临床指南规则">Add clinical guideline rules</h3>
+                <span class="ledger-sub">packs/*.json</span>
+              </div>
+              <div class="ledger-desc" data-en="Add a JSON rule pack to packs/. Each rule checks a cohort field against a condition and can reference a guideline and its claim in the literature library." data-zh="在 packs/ 下添加 JSON 规则包。规则按队列表格的列名和条件核验，也可关联文献库中的指南及对应主张。">Add a JSON rule pack to packs/. Each rule checks a cohort field against a condition and can reference a guideline and its claim in the literature library.</div>
+              <details class="reference-details">
+                <summary data-en="Guideline rule pack template" data-zh="指南规则包模板">Guideline rule pack template</summary>
+                <div class="reference-example">
+                  <p class="reference-note" data-en="In this example, the column baseline_lvef_pct stores baseline left ventricular ejection fraction (LVEF) as a percentage. A blank value is marked as missing evidence." data-zh="以心衰队列为例，baseline_lvef_pct 列记录基线左室射血分数（LVEF，单位为 %）。该列中有一行留空时，核验器将这条记录标为「待补测证据」。">In this example, the column baseline_lvef_pct stores baseline left ventricular ejection fraction (LVEF) as a percentage. A blank value is marked as missing evidence.</p>
+                  <div class="code-folio">
+                    <div class="code-folio-head">
+                      <code>packs/example-hf-baseline-lvef.json</code>
+                      <button type="button" data-copy-target="rulepack-template-block" class="link-pine" data-en="Copy rule pack →" data-zh="复制规则包 →">Copy rule pack →</button>
+                    </div>
+                    <pre id="rulepack-template-block"><code>{
+  "id": "example-hf-baseline-lvef",
+  "name": "心衰队列基线 LVEF 完整性核验",
+  "nameEn": "Baseline LVEF completeness in a heart failure cohort",
+  "version": "1.0.0",
+  "guidelines": ["2022 AHA/ACC/HFSA Heart Failure Guideline"],
+  "triggerFields": ["baseline_lvef_pct"],
+  "declarativeClauses": [
+    {
+      "id": "missing-baseline-lvef",
+      "domain": "Baseline LVEF completeness",
+      "state": "UNKNOWN_NOT_TESTED",
+      "requiredFields": ["baseline_lvef_pct"],
+      "when": [{ "field": "baseline_lvef_pct", "op": "eq", "value": "" }],
+      "paperId": "aha-acc-hf-2022",
+      "claimId": "c-hf-echo-1",
+      "evidenceTier": "in_use",
+      "detail": "Baseline LVEF is missing. Check the echocardiography report."
+    }
+  ]
+}</code></pre>
+                  </div>
+                  <p class="reference-note" data-en="Save the file at the path shown above and select this pack in the Evidence Verifier. To adapt it, use your table's column names in triggerFields, requiredFields, and when, and set paperId and claimId to the guideline and claim you want to cite." data-zh="保存到上方路径后，在显式证据核验器中选择此规则包。改用自己的列时，对照表头调整 triggerFields、requiredFields 和 when，再用 paperId 和 claimId 关联要引用的指南及主张。">Save the file at the path shown above and select this pack in the Evidence Verifier. To adapt it, use your table's column names in triggerFields, requiredFields, and when, and set paperId and claimId to the guideline and claim you want to cite.</p>
+                  <a class="link-pine reference-link" href="https://doi.org/10.1161/CIR.0000000000001063" target="_blank" rel="noopener noreferrer" data-en="2022 AHA/ACC/HFSA heart failure guideline →" data-zh="2022 AHA/ACC/HFSA 心衰指南 →">2022 AHA/ACC/HFSA heart failure guideline →</a>
+                </div>
+              </details>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <div class="folio-wrap colophon-inner">
+      <div>
+        <strong style="color:var(--ink-title);font-weight:500">ClinSaber</strong>
+        <span> · PandaMed</span>
+        <span data-en=" · For academic research use only (not for clinical diagnosis)" data-zh=" · 仅供学术科研使用（非临床诊断医疗器械）"> · For academic research use only (not for clinical diagnosis)</span>
+      </div>
+      <div class="colophon-links">
+        <a class="link-pine" href="./workspaces.html" data-en="← Six Workspaces" data-zh="← 六大工作空间">← Six Workspaces</a>
+        <a class="link-pine" href="./evaluation.html" data-en="Next: Empirical Evaluation →" data-zh="下一章：实证评测 →">Next: Empirical Evaluation →</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js?v=20261218h"></script>
+</body>
+</html>

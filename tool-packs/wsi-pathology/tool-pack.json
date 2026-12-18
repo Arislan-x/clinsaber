@@ -1,0 +1,27 @@
+{
+  "id": "wsi-pathology",
+  "toolKey": "wsi",
+  "version": "1.0.0",
+  "author": "ClinSaber Core Pathology Group",
+  "modality": "Digital Pathology WSI",
+  "name": {
+    "zh": "数字病理 WSI 虚拟显微镜与形态学台",
+    "en": "Digital Pathology WSI Virtual Microscope & Morphometry"
+  },
+  "description": {
+    "zh": "本机 127.0.0.1 免解包读取 .tar / .svs / .tif / .ndpi 千兆像素全切片，提供无极缩放虚拟显微镜、全景缩略导航、苏木素/DAB 光密度反卷积热图、局部 ROI 四级数字 H-Score 定量与院内病理队列脱敏落库。",
+    "en": "Zero-unpack local virtual microscope for .tar / .svs / .tif / .ndpi gigapixel whole-slide images with PiP macro navigation, live Hematoxylin/DAB stain-deconvolution heatmaps, ROI digital H-Score (0–300) quantification, and schema_only cohort precipitation."
+  },
+  "acceptedFormats": [".tar", ".svs", ".tif", ".tiff", ".ndpi", ".mrxs"],
+  "capabilities": ["read", "process", "stain_deconvolution", "digital_h_score", "schema_only"],
+  "narrowWaist": {
+    "specimenField": "specimen_id",
+    "patientKeyField": "patient_id",
+    "privacyMode": "schema_only",
+    "outputs": ["wsi_gigapixels", "wsi_mpp", "wsi_tissue_area_pct", "wsi_hematoxylin_od", "wsi_second_stain_od", "wsi_cellularity_positivity_pct"]
+  },
+  "connector": {
+    "type": "builtin_bridge",
+    "bridge": "wsi"
+  }
+}

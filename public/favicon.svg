@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc" data-brand-variant="icon-gloss">
+<title id="title">ClinSaber · 镂空金核剑笔六棱印（小尺寸光泽图标母版）</title>
+<desc id="desc">学术深松绿圆角正六边形带立体微光渐变与外缘高光折边，自底角向上镂空柳叶钢笔剑尖配切口受光亮边，正中镶嵌球面高光科研金圆核。</desc>
+<defs>
+  <linearGradient id="pine-body" x1="0.18" y1="0.06" x2="0.82" y2="0.95">
+    <stop offset="0%" stop-color="#359676"/>
+    <stop offset="48%" stop-color="#21614C"/>
+    <stop offset="100%" stop-color="#143E31"/>
+  </linearGradient>
+  <linearGradient id="top-sheen" x1="0.2" y1="0" x2="0.65" y2="1">
+    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+    <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="outer-rim" x1="0.15" y1="0.04" x2="0.85" y2="0.92">
+    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65"/>
+    <stop offset="42%" stop-color="#C2F0DF" stop-opacity="0.28"/>
+    <stop offset="75%" stop-color="#0B261E" stop-opacity="0.22"/>
+    <stop offset="100%" stop-color="#071B15" stop-opacity="0.38"/>
+  </linearGradient>
+  <linearGradient id="cutout-rim" x1="0.2" y1="0.15" x2="0.8" y2="0.88">
+    <stop offset="0%" stop-color="#0A241C" stop-opacity="0.45"/>
+    <stop offset="45%" stop-color="#8ED4BC" stop-opacity="0.20"/>
+    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.50"/>
+  </linearGradient>
+  <radialGradient id="gold-sphere" cx="35%" cy="30%" r="68%" fx="32%" fy="26%">
+    <stop offset="0%" stop-color="#FFE68A"/>
+    <stop offset="42%" stop-color="#E0A11F"/>
+    <stop offset="82%" stop-color="#B97B0C"/>
+    <stop offset="100%" stop-color="#8F5A05"/>
+  </radialGradient>
+  <linearGradient id="gold-glint" x1="0.2" y1="0" x2="0.6" y2="1">
+    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="gold-rim" x1="0.18" y1="0.08" x2="0.82" y2="0.92">
+    <stop offset="0%" stop-color="#FFF4C2" stop-opacity="0.52"/>
+    <stop offset="50%" stop-color="#FFD970" stop-opacity="0.10"/>
+    <stop offset="100%" stop-color="#5E3A02" stop-opacity="0.28"/>
+  </linearGradient>
+  <clipPath id="hex-nib-clip">
+    <path d="M 73.64 121.58 L 231.56 30.4 Q 256 16.3 280.44 30.4 L 438.36 121.58 Q 462.8 135.68 462.8 163.88 L 462.8 348.12 Q 462.8 376.32 438.36 390.42 L 341.82 446.16 L 368.8 284.2 L 267.75 105.69 L 267.75 243.59 A 42.3 42.3 0 0 0 244.25 243.59 L 244.25 105.69 L 143.2 284.2 L 170.18 446.16 L 73.64 390.42 Q 49.2 376.32 49.2 348.12 L 49.2 163.88 Q 49.2 135.68 73.64 121.58 Z"/>
+  </clipPath>
+</defs>
+<g id="clinsaber-icon-group">
+  <path id="clinsaber-pine" fill="url(#pine-body)" d="M 73.64 121.58 L 231.56 30.4 Q 256 16.3 280.44 30.4 L 438.36 121.58 Q 462.8 135.68 462.8 163.88 L 462.8 348.12 Q 462.8 376.32 438.36 390.42 L 341.82 446.16 L 368.8 284.2 L 267.75 105.69 L 267.75 243.59 A 42.3 42.3 0 0 0 244.25 243.59 L 244.25 105.69 L 143.2 284.2 L 170.18 446.16 L 73.64 390.42 Q 49.2 376.32 49.2 348.12 L 49.2 163.88 Q 49.2 135.68 73.64 121.58 Z"/>
+  <g id="clinsaber-pine-gloss" clip-path="url(#hex-nib-clip)">
+    <ellipse cx="210" cy="112" rx="235" ry="138" transform="rotate(-16 210 112)" fill="url(#top-sheen)"/>
+    <path d="M 170.18 446.16 L 73.64 390.42 Q 49.2 376.32 49.2 348.12 L 49.2 163.88 Q 49.2 135.68 73.64 121.58 L 231.56 30.4 Q 256 16.3 280.44 30.4 L 438.36 121.58 Q 462.8 135.68 462.8 163.88 L 462.8 348.12 Q 462.8 376.32 438.36 390.42 L 341.82 446.16" fill="none" stroke="url(#outer-rim)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 341.82 446.16 L 368.8 284.2 L 267.75 105.69 L 267.75 243.59 A 42.3 42.3 0 0 0 244.25 243.59 L 244.25 105.69 L 143.2 284.2 L 170.18 446.16" fill="none" stroke="url(#cutout-rim)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <path id="clinsaber-gold" fill="url(#gold-sphere)" d="M 256 241.9 A 42.3 42.3 0 1 1 256 326.5 A 42.3 42.3 0 1 1 256 241.9 Z"/>
+  <circle cx="256" cy="284.2" r="41.2" fill="none" stroke="url(#gold-rim)" stroke-width="2.3"/>
+  <ellipse cx="242.21" cy="263.98" rx="17.47" ry="10.11" transform="rotate(-28 242.21 263.98)" fill="url(#gold-glint)"/>
+</g>
+</svg>

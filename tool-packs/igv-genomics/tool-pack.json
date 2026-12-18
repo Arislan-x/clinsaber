@@ -1,0 +1,27 @@
+{
+  "id": "igv-genomics",
+  "toolKey": "igv",
+  "version": "1.0.0",
+  "author": "ClinSaber Core Genomics Group",
+  "modality": "Clinical Genomics & IGV Tracks",
+  "name": {
+    "zh": "IGV 基因组轨迹浏览与变异处理台",
+    "en": "IGV Genomics Track Browser & Variant Processor"
+  },
+  "description": {
+    "zh": "站内交互式浏览 .vcf / .seg / .bed / .maf 基因组外显子结构、测序深度 DP、等位基因频率 VAF% 与拷贝数扩增/缺失轨迹，支持本机 IGV 60151 端口联动及临床分子分型表一键沉淀。",
+    "en": "Interactive multi-track genomic browser for .vcf / .seg / .bed / .maf variants and copy-number segments with exon architecture, VAF%/DP tracks, local IGV Desktop (port 60151) locus sync, and patient-level molecular cohort precipitation."
+  },
+  "acceptedFormats": [".vcf", ".seg", ".cnv", ".bed", ".maf"],
+  "capabilities": ["read", "process", "multi_track_locus_browser", "igv_socket_60151", "tmb_cnv_calling", "schema_only"],
+  "narrowWaist": {
+    "specimenField": "样本测序ID",
+    "patientKeyField": "患者假名ID",
+    "privacyMode": "schema_only",
+    "outputs": ["检出变异位点数", "估算TMB_mut_Mb", "平均测序深度_DP", "最高主干VAF_pct", "IDH状态", "1p19q状态", "CDKN2A_B状态", "CYP2C19代谢型"]
+  },
+  "connector": {
+    "type": "builtin_bridge",
+    "bridge": "igv"
+  }
+}

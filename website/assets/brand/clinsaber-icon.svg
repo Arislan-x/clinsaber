@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc" data-brand-variant="icon-gloss">
+<title id="title">ClinSaber · 镂空金核剑笔六棱印（光泽图标母版）</title>
+<desc id="desc">学术深松绿圆角正六边形带立体微光渐变与外缘高光折边，自底角向上镂空柳叶钢笔剑尖配切口受光亮边，正中镶嵌球面高光科研金圆核。</desc>
+<defs>
+  <linearGradient id="pine-body" x1="0.18" y1="0.06" x2="0.82" y2="0.95">
+    <stop offset="0%" stop-color="#359676"/>
+    <stop offset="48%" stop-color="#21614C"/>
+    <stop offset="100%" stop-color="#143E31"/>
+  </linearGradient>
+  <linearGradient id="top-sheen" x1="0.2" y1="0" x2="0.65" y2="1">
+    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+    <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="outer-rim" x1="0.15" y1="0.04" x2="0.85" y2="0.92">
+    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
+    <stop offset="42%" stop-color="#B8EAD8" stop-opacity="0.20"/>
+    <stop offset="75%" stop-color="#0B261E" stop-opacity="0.26"/>
+    <stop offset="100%" stop-color="#071B15" stop-opacity="0.42"/>
+  </linearGradient>
+  <linearGradient id="cutout-rim" x1="0.2" y1="0.15" x2="0.8" y2="0.88">
+    <stop offset="0%" stop-color="#0A241C" stop-opacity="0.45"/>
+    <stop offset="45%" stop-color="#8ED4BC" stop-opacity="0.20"/>
+    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.48"/>
+  </linearGradient>
+  <radialGradient id="gold-sphere" cx="35%" cy="30%" r="68%" fx="32%" fy="26%">
+    <stop offset="0%" stop-color="#FFE68A"/>
+    <stop offset="42%" stop-color="#E0A11F"/>
+    <stop offset="82%" stop-color="#B97B0C"/>
+    <stop offset="100%" stop-color="#8F5A05"/>
+  </radialGradient>
+  <linearGradient id="gold-glint" x1="0.2" y1="0" x2="0.6" y2="1">
+    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/>
+    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="gold-rim" x1="0.18" y1="0.08" x2="0.82" y2="0.92">
+    <stop offset="0%" stop-color="#FFF4C2" stop-opacity="0.52"/>
+    <stop offset="50%" stop-color="#FFD970" stop-opacity="0.10"/>
+    <stop offset="100%" stop-color="#5E3A02" stop-opacity="0.28"/>
+  </linearGradient>
+  <clipPath id="hex-nib-clip">
+    <path d="M 100.8 141.6 L 235.2 64 Q 256 52 276.8 64 L 411.2 141.6 Q 432 153.6 432 177.6 L 432 334.4 Q 432 358.4 411.2 370.4 L 329.04 417.84 L 352 280 L 266 128.08 L 266 245.44 A 36 36 0 0 0 246 245.44 L 246 128.08 L 160 280 L 182.96 417.84 L 100.8 370.4 Q 80 358.4 80 334.4 L 80 177.6 Q 80 153.6 100.8 141.6 Z"/>
+  </clipPath>
+</defs>
+<g id="clinsaber-icon-group">
+  <path id="clinsaber-pine" fill="url(#pine-body)" d="M 100.8 141.6 L 235.2 64 Q 256 52 276.8 64 L 411.2 141.6 Q 432 153.6 432 177.6 L 432 334.4 Q 432 358.4 411.2 370.4 L 329.04 417.84 L 352 280 L 266 128.08 L 266 245.44 A 36 36 0 0 0 246 245.44 L 246 128.08 L 160 280 L 182.96 417.84 L 100.8 370.4 Q 80 358.4 80 334.4 L 80 177.6 Q 80 153.6 100.8 141.6 Z"/>
+  <g id="clinsaber-pine-gloss" clip-path="url(#hex-nib-clip)">
+    <ellipse cx="216" cy="130.78" rx="204.35" ry="120" transform="rotate(-16 216 130.78)" fill="url(#top-sheen)"/>
+    <path d="M 182.96 417.84 L 100.8 370.4 Q 80 358.4 80 334.4 L 80 177.6 Q 80 153.6 100.8 141.6 L 235.2 64 Q 256 52 276.8 64 L 411.2 141.6 Q 432 153.6 432 177.6 L 432 334.4 Q 432 358.4 411.2 370.4 L 329.04 417.84" fill="none" stroke="url(#outer-rim)" stroke-width="11.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 329.04 417.84 L 352 280 L 266 128.08 L 266 245.44 A 36 36 0 0 0 246 245.44 L 246 128.08 L 160 280 L 182.96 417.84" fill="none" stroke="url(#cutout-rim)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <path id="clinsaber-gold" fill="url(#gold-sphere)" d="M 256 244 A 36 36 0 1 1 256 316 A 36 36 0 1 1 256 244 Z"/>
+  <circle cx="256" cy="280" r="35" fill="none" stroke="url(#gold-rim)" stroke-width="2"/>
+  <ellipse cx="244.26" cy="262.79" rx="14.87" ry="8.61" transform="rotate(-28 244.26 262.79)" fill="url(#gold-glint)"/>
+</g>
+</svg>

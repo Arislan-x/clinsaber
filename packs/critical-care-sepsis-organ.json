@@ -1,0 +1,181 @@
+{
+  "id": "critical-care-sepsis-organ",
+  "name": "急危重症与综合内科：Sepsis-3 器官评分、胸部 CT 影像与病原 mNGS 分子核验包",
+  "nameEn": "Critical Care & Internal Medicine Sepsis-3, Chest CT ARDS & Pathogen mNGS Pack",
+  "specialty": "Critical Care & Internal Medicine",
+  "modalities": ["Chest CT Radiology", "ICU Clinical Notes & Lactate/SOFA", "Pathogen mNGS Resistance Genes"],
+  "version": "1.1.0",
+  "guidelines": [
+    "The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3)",
+    "Acute Respiratory Distress Syndrome: The Berlin Definition (JAMA 2012)",
+    "IDSA 2024 Guidance on Antimicrobial Resistant Gram-Negative Infections"
+  ],
+  "triggerFields": [
+    "sofa_delta",
+    "serum_lactate_mmol",
+    "chest_ct_infiltrate",
+    "pao2_fio2_mmhg",
+    "mngs_resistance_gene",
+    "sepsis_diagnosis"
+  ],
+  "rules": [
+    {
+      "id": "icu-lactate-bundle",
+      "domain": "Sepsis-3 动脉血乳酸必查质控",
+      "domainEn": "Hour-1 Bundle Serum Lactate Measurement",
+      "paperId": "sepsis-3-jama",
+      "claimId": "c-sep3-1",
+      "evidenceTier": "in_use",
+      "condition": "Suspected sepsis cases require baseline serum lactate measurement to identify occult hypoperfusion and septic shock."
+    },
+    {
+      "id": "icu-septic-shock-criteria",
+      "domain": "脓毒性休克诊断判据核验",
+      "domainEn": "Sepsis-3 Septic Shock Vasopressor + Lactate Criteria",
+      "paperId": "sepsis-3-jama",
+      "claimId": "c-sep3-2",
+      "evidenceTier": "in_use",
+      "condition": "Vasopressor requirement to maintain MAP >= 65 mmHg plus serum lactate > 2.0 mmol/L defines septic shock."
+    },
+    {
+      "id": "icu-berlin-ards-ct",
+      "domain": "胸部 CT 双肺浸润与 Berlin ARDS 核验",
+      "domainEn": "Chest CT Bilateral Infiltrates & PaO2/FiO2 ARDS Check",
+      "paperId": "ards-berlin-2012",
+      "claimId": "c-ards-1",
+      "evidenceTier": "in_use",
+      "condition": "Bilateral opacities on chest CT not fully explained by effusions/collapse with PaO2/FiO2 <= 200 mmHg under PEEP >= 5 cmH2O meets moderate-to-severe Berlin ARDS criteria."
+    },
+    {
+      "id": "icu-mngs-amr-mismatch",
+      "domain": "病原 mNGS 耐药基因与抗感染方案匹配",
+      "domainEn": "Pathogen mNGS Carbapenemase Resistance Gene vs. Regimen",
+      "paperId": "idsa-amr-2024",
+      "claimId": "c-idsa-1",
+      "evidenceTier": "in_use",
+      "condition": "Detection of blaKPC carbapenemase gene on rapid mNGS/PCR renders standard meropenem monotherapy ineffective under IDSA guidance."
+    }
+  ],
+  "declarativeClauses": [
+    {
+      "id": "clause-icu-missing-lactate",
+      "domain": "Sepsis-3 血乳酸集束化完备性",
+      "state": "UNKNOWN_NOT_TESTED",
+      "requiredFields": ["serum_lactate_mmol"],
+      "when": [{ "field": "serum_lactate_mmol", "op": "absent" }],
+      "paperId": "sepsis-3-jama",
+      "claimId": "c-sep3-1",
+      "evidenceTier": "in_use",
+      "detail": "缺失基线血乳酸测定（serum_lactate_mmol），无法完成 Sepsis-3 组织灌注分层与脓毒性休克排查。"
+    },
+    {
+      "id": "clause-icu-shock-underdiagnosed",
+      "domain": "脓毒性休克漏判冲突",
+      "state": "CONFLICTING_EVIDENCE",
+      "requiredFields": ["serum_lactate_mmol", "vasopressor_used", "sepsis_diagnosis"],
+      "when": [
+        { "field": "serum_lactate_mmol", "op": "gte", "value": 4.0 },
+        { "field": "vasopressor_used", "op": "eq", "value": "Yes" },
+        { "field": "sepsis_diagnosis", "op": "eq", "value": "Uncomplicated Infection" }
+      ],
+      "paperId": "sepsis-3-jama",
+      "claimId": "c-sep3-2",
+      "evidenceTier": "in_use",
+      "detail": "血乳酸 {serum_lactate_mmol} mmol/L 且依赖升压药（vasopressor_used=Yes），已满足 Sepsis-3 脓毒性休克标准，但当前诊断仅标为「{sepsis_diagnosis}」！"
+    },
+    {
+      "id": "clause-icu-ct-ards-missed",
+      "domain": "胸部 CT 影像与 ARDS 漏诊冲突",
+      "state": "CONFLICTING_EVIDENCE",
+      "requiredFields": ["chest_ct_infiltrate", "pao2_fio2_mmhg", "ards_recorded"],
+      "when": [
+        { "field": "chest_ct_infiltrate", "op": "eq", "value": "Bilateral" },
+        { "field": "pao2_fio2_mmhg", "op": "lte", "value": 200 },
+        { "field": "ards_recorded", "op": "eq", "value": "No" }
+      ],
+      "paperId": "ards-berlin-2012",
+      "claimId": "c-ards-1",
+      "evidenceTier": "in_use",
+      "detail": "胸部 CT 示双肺浸润影且氧合指数 PaO2/FiO2 = {pao2_fio2_mmhg} mmHg（≤ 200 mmHg），符合 Berlin 中重度 ARDS 标准，但病历未记录 ARDS！"
+    },
+    {
+      "id": "clause-icu-mngs-blakpc",
+      "domain": "mNGS 耐药基因与碳青霉烯单药脱靶冲突",
+      "state": "CONFLICTING_EVIDENCE",
+      "requiredFields": ["mngs_resistance_gene", "empirical_antibiotic"],
+      "when": [
+        { "field": "mngs_resistance_gene", "op": "eq", "value": "blaKPC" },
+        { "field": "empirical_antibiotic", "op": "eq", "value": "Meropenem" }
+      ],
+      "paperId": "idsa-amr-2024",
+      "claimId": "c-idsa-1",
+      "evidenceTier": "in_use",
+      "detail": "病原分子 mNGS 检出碳青霉烯酶耐药基因 {mngs_resistance_gene}，继续单用美罗培南违反 IDSA 耐药革兰阴性菌靶向治疗规范！"
+    },
+    {
+      "id": "clause-icu-lactate-borderline",
+      "domain": "隐匿性低灌注乳酸临界灰区",
+      "state": "INDETERMINATE_QC",
+      "requiredFields": ["serum_lactate_mmol", "vasopressor_used"],
+      "when": [
+        { "field": "serum_lactate_mmol", "op": "gte", "value": 2.2 },
+        { "field": "serum_lactate_mmol", "op": "lte", "value": 3.9 },
+        { "field": "vasopressor_used", "op": "eq", "value": "No" }
+      ],
+      "paperId": "sepsis-3-jama",
+      "claimId": "c-sep3-1",
+      "evidenceTier": "exploratory",
+      "detail": "血乳酸 {serum_lactate_mmol} mmol/L 处于未伴低血压的隐匿性低灌注灰区，建议 2–4 小时内动态复核乳酸清除率。"
+    },
+    {
+      "id": "clause-icu-perfusion-oxygenation-supported",
+      "domain": "Sepsis-3 灌注与氧合指标一致",
+      "state": "SUPPORTED",
+      "requiredFields": ["serum_lactate_mmol", "pao2_fio2_mmhg"],
+      "when": [
+        { "field": "serum_lactate_mmol", "op": "present" },
+        { "field": "serum_lactate_mmol", "op": "lte", "value": 2.0 },
+        { "field": "pao2_fio2_mmhg", "op": "present" },
+        { "field": "pao2_fio2_mmhg", "op": "gte", "value": 250 }
+      ],
+      "paperId": "sepsis-3-jama",
+      "claimId": "c-sep3-1",
+      "evidenceTier": "in_use",
+      "detail": "血乳酸 {serum_lactate_mmol} mmol/L（≤ 2.0 mmol/L）与氧合指数 PaO2/FiO2 = {pao2_fio2_mmhg} mmHg（≥ 250 mmHg，不符合 Berlin 中重度 ARDS 氧合判据）与 Sepsis-3 灌注/氧合分层一致。"
+    },
+    {
+      "id": "clause-icu-pathogen-guided-supported",
+      "domain": "病原分子结果与经验性抗感染匹配",
+      "state": "SUPPORTED",
+      "requiredFields": ["mngs_resistance_gene", "empirical_antibiotic"],
+      "when": [
+        { "field": "mngs_resistance_gene", "op": "present" },
+        { "field": "empirical_antibiotic", "op": "present" },
+        { "not": [
+          { "field": "mngs_resistance_gene", "op": "contains", "value": "KPC" },
+          { "field": "empirical_antibiotic", "op": "eq", "value": "Meropenem" }
+        ] },
+        { "not": [
+          { "field": "empirical_antibiotic", "op": "eq", "value": "Meropenem" },
+          { "field": "mngs_resistance_gene", "op": "contains", "value": "NDM" }
+        ] },
+        { "not": [
+          { "field": "empirical_antibiotic", "op": "eq", "value": "Meropenem" },
+          { "field": "mngs_resistance_gene", "op": "contains", "value": "OXA-48" }
+        ] },
+        { "not": [
+          { "field": "empirical_antibiotic", "op": "eq", "value": "Meropenem" },
+          { "field": "mngs_resistance_gene", "op": "contains", "value": "VIM" }
+        ] },
+        { "not": [
+          { "field": "empirical_antibiotic", "op": "eq", "value": "Meropenem" },
+          { "field": "mngs_resistance_gene", "op": "contains", "value": "mecA" }
+        ] }
+      ],
+      "paperId": "idsa-amr-2024",
+      "claimId": "c-idsa-1",
+      "evidenceTier": "in_use",
+      "detail": "病原 mNGS 结果（{mngs_resistance_gene}）与经验性方案（{empirical_antibiotic}）未触发 KPC/NDM/OXA-48/VIM/mecA 耐药基因对应的碳青霉烯单药脱靶冲突判据。"
+    }
+  ]
+}
