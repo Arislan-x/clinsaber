@@ -23,6 +23,20 @@ export function ClinSaberMark({ size = 36, className = '' }: { size?: number; cl
   );
 }
 
+export function ClinSaberPandaIcon({ size = 18, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      viewBox="-85 62 1038 1048"
+      width={size}
+      height={size}
+      className={'cs-panda-icon ' + className}
+      aria-hidden="true"
+    >
+      <path className="cs-panda-body" fillRule="evenodd" d={PANDA_D} />
+    </svg>
+  );
+}
+
 export function ClinSaberPandaCompanion({
   className = '',
   animated = false,

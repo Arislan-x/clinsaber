@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { X, LoaderCircle, Check, Search, Plus, BookOpen, ChevronRight, Trash2, ListFilter, ArrowUp, ArrowDown, Columns3, Upload, SlidersHorizontal, Cpu, ShieldCheck, Info, Sun, Moon, Download, Terminal, Copy } from 'lucide-react';
-import type { Settings, Paper, Row, Field, Filter, FilterRule, Source, ProjectTable, SpreadsheetInspectResult, WorkspaceState, Catalog, ZoteroStatus } from './types';
-import { api, apiRequest } from './api';
+import { X, LoaderCircle, Check, Search, Plus, BookOpen, ChevronRight, Trash2, ListFilter, ArrowUp, ArrowDown, Columns3, Upload, SlidersHorizontal, Cpu, ShieldCheck, Info, Sun, Moon, Download, Terminal, Copy, Languages, RefreshCw, HardDrive, ExternalLink } from 'lucide-react';
+import type { Settings, LocalMtEnvironmentReport, Paper, Row, Field, Filter, FilterRule, Source, ProjectTable, SpreadsheetInspectResult, WorkspaceState, Catalog, ZoteroStatus } from './types';
+import { api, apiRequest, localizeServerText } from './api';
 import { followupStatuses, useI18n, type UILang } from './i18n';
 import { parseClientSpreadsheet } from './spreadsheet-client';
 
@@ -436,7 +436,18 @@ export function SettingsDialog({
     return () => element.close();
   }, []);
 
+  function deriveTransSourceMode(ts: Settings['translation'] | undefined): 'follow' | 'local' | 'remote' {
+    if (!ts?.enabled || !ts?.usingDedicated) return 'follow';
+    if (/(?:127\.0\.0\.1|localhost):11434/i.test(ts.baseUrl || '')) return 'local';
+    return 'remote';
+  }
+
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [modelSlot, setModelSlot] = useState<'agent' | 'translation'>('agent');
+  const [transDedicated, setTransDedicated] = useState<boolean>(() => Boolean(settings.translation?.enabled));
+  const [transSourceMode, setTransSourceMode] = useState<'follow' | 'local' | 'remote'>(() =>
+    deriveTransSourceMode(settings.translation)
+  );
   const [liveSettings, setLiveSettings] = useState<Settings>(settings);
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl || 'https://api.openai.com/v1');
   const [model, setModel] = useState(settings.model);
@@ -453,10 +464,209 @@ export function SettingsDialog({
   const [acriInfo, setAcriInfo] = useState<AcriManifestInfo | null>(null);
   const [mcpSetup, setMcpSetup] = useState<'agent' | 'codex' | 'claude' | 'json'>('agent');
   const [copiedSlot, setCopiedSlot] = useState<string>('');
+  const [localMtEnv, setLocalMtEnv] = useState<LocalMtEnvironmentReport | null>(null);
+  const [checkingEnv, setCheckingEnv] = useState(false);
+  const [deployingTag, setDeployingTag] = useState('');
+  const [deployProgress, setDeployProgress] = useState<{
+    tag: string;
+    stage: string;
+    percent: number;
+    detailZh: string;
+    detailEn: string;
+  } | null>(null);
+  const [customLocalTag, setCustomLocalTag] = useState('');
+
+  async function refreshLocalMtEnv() {
+    setCheckingEnv(true);
+    try {
+      const rep = await api<LocalMtEnvironmentReport>('/settings/local-mt/env');
+      setLocalMtEnv(rep);
+      if (rep.activeDeployment) {
+        setDeployingTag(rep.activeDeployment.tag);
+        setDeployProgress(rep.activeDeployment);
+      }
+    } catch (e) {
+      console.warn('Local MT environment check failed', e);
+    } finally {
+      setCheckingEnv(false);
+    }
+  }
+
+  useEffect(() => {
+    if (tab === 'model' && modelSlot === 'translation' && transSourceMode === 'local') {
+      void refreshLocalMtEnv();
+    }
+  }, [tab, modelSlot, transSourceMode]);
+
+  useEffect(() => {
+    const onDeployStream = (ev: Event) => {
+      const pkt = (ev as CustomEvent<{
+        tag?: string;
+        stage?: string;
+        percent?: number;
+        detailZh?: string;
+        detailEn?: string;
+        done?: boolean;
+      }>).detail;
+      if (!pkt) return;
+      if (pkt.done) {
+        if (pkt.stage === 'cancelled') {
+          setDeployingTag('');
+          setDeployProgress(null);
+        }
+        return;
+      }
+      setDeployProgress({
+        tag: pkt.tag || '',
+        stage: pkt.stage || 'running',
+        percent: typeof pkt.percent === 'number' ? pkt.percent : 0,
+        detailZh: pkt.detailZh || '',
+        detailEn: pkt.detailEn || ''
+      });
+    };
+    window.addEventListener('clinsaber:local-mt-deploy', onDeployStream);
+    return () => window.removeEventListener('clinsaber:local-mt-deploy', onDeployStream);
+  }, []);
+
+  async function handleOneClickLocalDeploy(targetTag: string) {
+    const trimmed = targetTag.trim();
+    if (!trimmed || deployingTag || busy) return;
+    setDeployingTag(trimmed);
+    setFailed(false);
+    setMessage('');
+    setDeployProgress({
+      tag: trimmed,
+      stage: 'preflight',
+      percent: 4,
+      detailZh: '正在执行系统硬件与磁盘环境预检…',
+      detailEn: 'Running system hardware & disk pre-flight check…'
+    });
+    try {
+      const out = await api<{
+        ok: boolean;
+        model: string;
+        latencyMs: number;
+        sampleTranslation: string;
+        settings: Settings;
+      }>('/settings/local-mt/deploy', 'POST', { model: trimmed });
+      setLiveSettings(out.settings);
+      setTransDedicated(true);
+      setTransSourceMode('local');
+      if (out.settings.translation) {
+        setBaseUrl(out.settings.translation.baseUrl);
+        setModel(out.settings.translation.model);
+        setWireApi(out.settings.translation.wireApi);
+        setEffort(out.settings.translation.reasoningEffort);
+        setRequiresKey(out.settings.translation.requiresApiKey);
+        setAllowHttp(out.settings.translation.allowInsecureHttp);
+      }
+      onSaved();
+      void refreshLocalMtEnv();
+      setMessage(t(
+        `本地快译模型「${out.model}」一键部署并实测通过（单句延迟 ${(out.latencyMs / 1000).toFixed(2)}s，试译：「${out.sampleTranslation.slice(0, 38)}」），已自动启用！`,
+        `Local fast model "${out.model}" deployed & verified (${(out.latencyMs / 1000).toFixed(2)}s; sample: "${out.sampleTranslation.slice(0, 38)}"); now active!`
+      ));
+    } catch (e) {
+      const msg = (e as Error).message;
+      setFailed(true);
+      setMessage(msg);
+      onError(msg);
+      void refreshLocalMtEnv();
+    } finally {
+      setDeployingTag('');
+      setDeployProgress(null);
+    }
+  }
+
+  async function handleCancelLocalDeploy() {
+    try {
+      await api('/settings/local-mt/cancel', 'POST', {});
+    } catch { /* ignore */ }
+    setDeployingTag('');
+    setDeployProgress(null);
+  }
 
   useEffect(() => {
     setLiveSettings(settings);
   }, [settings]);
+
+  function populateRemoteTransForm(ts: Settings['translation'] | undefined) {
+    const hasRemote = Boolean(ts?.baseUrl && !/(?:127\.0\.0\.1|localhost):11434/i.test(ts.baseUrl));
+    if (hasRemote && ts) {
+      setBaseUrl(ts.baseUrl);
+      setModel(ts.model || 'deepseek-chat');
+      setWireApi(ts.wireApi || 'chat_completions');
+      setEffort(ts.reasoningEffort || 'default');
+      setRequiresKey(ts.requiresApiKey);
+      setStoreResponses(Boolean(ts.storeResponses));
+      setAllowHttp(Boolean(ts.allowInsecureHttp));
+    } else {
+      setBaseUrl('https://api.deepseek.com/v1');
+      setModel('deepseek-chat');
+      setWireApi('chat_completions');
+      setEffort('default');
+      setRequiresKey(true);
+      setStoreResponses(false);
+      setAllowHttp(false);
+    }
+  }
+
+  function loadSlotIntoForm(nextSlot: 'agent' | 'translation', source: Settings = liveSettings) {
+    setModelSlot(nextSlot);
+    setKey('');
+    setHeaders('');
+    if (nextSlot === 'translation') {
+      const ts = source.translation;
+      const derivedMode = deriveTransSourceMode(ts);
+      setTransDedicated(Boolean(ts?.enabled));
+      setTransSourceMode(derivedMode);
+      populateRemoteTransForm(ts);
+      setFailed(derivedMode !== 'follow' && ts?.connectionStatus === 'failed');
+      setMessage(derivedMode !== 'follow' ? (ts?.connectionError || '') : '');
+    } else {
+      setBaseUrl(source.baseUrl || 'https://api.openai.com/v1');
+      setModel(source.model);
+      setWireApi(source.wireApi);
+      setEffort(source.reasoningEffort);
+      setRequiresKey(source.requiresApiKey);
+      setStoreResponses(source.storeResponses);
+      setAllowHttp(source.allowInsecureHttp);
+      setFailed(source.connectionStatus === 'failed');
+      setMessage(source.connectionError || '');
+    }
+  }
+
+  async function selectTranslationSourceMode(nextMode: 'follow' | 'local' | 'remote') {
+    setTransSourceMode(nextMode);
+    setMessage('');
+    setFailed(false);
+    if (nextMode === 'follow') {
+      setTransDedicated(false);
+      if (liveSettings.translation?.enabled) {
+        setBusy(true);
+        try {
+          const updated = await api<Settings>('/settings', 'POST', { target: 'translation', enabled: false });
+          setLiveSettings(updated);
+          onSaved();
+          setMessage(t(
+            `已切换为跟随科研主模型（${updated.model || '未配置'}）。`,
+            `Switched bilingual translation to follow Primary model (${updated.model || 'unconfigured'}).`
+          ));
+        } catch (e) {
+          setFailed(true);
+          setMessage((e as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }
+      return;
+    }
+    if (nextMode === 'local') {
+      void refreshLocalMtEnv();
+      return;
+    }
+    populateRemoteTransForm(liveSettings.translation);
+  }
 
   const normEndpoint = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase();
   const profileKeyOf = (u: string, m: string) => {
@@ -486,6 +696,8 @@ export function SettingsDialog({
   }) {
     const pid = profileKeyOf(choice.baseUrl, choice.model);
     const saved = pid ? savedProfiles.find(p => p.id === pid) : undefined;
+    const isTrans = modelSlot === 'translation';
+    if (isTrans) setTransDedicated(true);
     setKey('');
     setHeaders('');
     setFailed(false);
@@ -497,16 +709,25 @@ export function SettingsDialog({
       setRequiresKey(saved.requiresApiKey);
       setStoreResponses(saved.storeResponses);
       setAllowHttp(saved.allowInsecureHttp);
-      if (saved.configured && !saved.active) {
+      const alreadyActiveForSlot = isTrans ? Boolean(saved.translationActive) : saved.active;
+      if (saved.configured && !alreadyActiveForSlot) {
         setBusy(true);
         try {
-          const updated = await api<Settings>('/settings', 'POST', { activateProfileId: saved.id });
+          const updated = await api<Settings>('/settings', 'POST', {
+            ...(isTrans ? { target: 'translation', enabled: true } : {}),
+            activateProfileId: saved.id
+          });
           setLiveSettings(updated);
           onSaved();
-          setMessage(t(
-            `已切换至 ${saved.model}（已自动启用该模型独立保存的密钥与参数）。`,
-            `Switched to ${saved.model} using its saved API key and settings.`
-          ));
+          setMessage(isTrans
+            ? t(
+                `已将双语实时快译模型切换至 ${saved.model}（不影响科研主模型）。`,
+                `Switched Fast Translation Model to ${saved.model} (Primary Agent model unchanged).`
+              )
+            : t(
+                `已切换至 ${saved.model}（已自动启用该模型独立保存的密钥与参数）。`,
+                `Switched to ${saved.model} using its saved API key and settings.`
+              ));
         } catch (e) {
           setFailed(true);
           setMessage((e as Error).message);
@@ -540,6 +761,7 @@ export function SettingsDialog({
     setFailed(false);
     try {
       const updated = await api<Settings>('/settings', 'POST', {
+        ...(modelSlot === 'translation' ? { target: 'translation', enabled: transDedicated } : {}),
         baseUrl,
         model,
         clearApiKey: true,
@@ -626,7 +848,9 @@ export function SettingsDialog({
       } catch {
         throw new Error(t('自定义请求头的 JSON 格式有误。', 'Invalid JSON format in custom headers.'));
       }
+      const isTrans = modelSlot === 'translation';
       const saved = await api<Settings>('/settings', 'POST', {
+        ...(isTrans ? { target: 'translation', enabled: true } : {}),
         baseUrl,
         model,
         apiKey: key,
@@ -637,21 +861,31 @@ export function SettingsDialog({
         storeResponses,
         allowInsecureHttp: allowHttp
       });
+      if (isTrans) {
+        setTransDedicated(true);
+        setTransSourceMode(/(?:127\.0\.0\.1|localhost):11434/i.test(baseUrl) ? 'local' : 'remote');
+      }
       setLiveSettings(saved);
       setKey('');
       setHeaders('');
       onSaved();
       if (test) {
-        const r = await api<{ message: string }>('/settings/test', 'POST');
+        const r = await api<{ message: string }>('/settings/test', 'POST', isTrans ? { target: 'translation' } : undefined);
         const refreshed = await api<Settings>('/settings');
         setLiveSettings(refreshed);
         onSaved();
         setMessage(r.message);
       } else {
-        setMessage(t(
-          `已为模型「${saved.model}」独立保存连接与密钥设置。`,
-          `Saved dedicated connection & API key for "${saved.model}".`
-        ));
+        const savedModelName = isTrans ? (saved.translation?.model || model.trim()) : saved.model;
+        setMessage(isTrans
+          ? t(
+              `已保存并启用独立双语快译模型「${savedModelName}」（科研主模型保持不变）。`,
+              `Saved & enabled dedicated Fast Translation Model "${savedModelName}" (Primary Agent model unchanged).`
+            )
+          : t(
+              `已为模型「${savedModelName}」独立保存连接与密钥设置。`,
+              `Saved dedicated connection & API key for "${savedModelName}".`
+            ));
       }
     } catch (e) {
       setFailed(true);
@@ -796,33 +1030,367 @@ export function SettingsDialog({
           )}
 
           {tab === 'model' && (() => {
-            const presetsList = [
+            const isTrans = modelSlot === 'translation';
+            const agentPresets = [
               { baseUrl: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', wireApi: 'responses' as const, effort: 'xhigh', label: 'GPT-6.2 (Responses)' },
               { baseUrl: 'https://discovery-api.intern-ai.org.cn/v1', model: 'Sage-S2.1-Flash', wireApi: 'responses' as const, effort: 'high', label: 'Sage S2.1 (书生科学)' },
               { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-v4-pro', wireApi: 'chat_completions' as const, effort: 'default', label: 'DeepSeek-V4-Pro' },
               { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen4-max', wireApi: 'chat_completions' as const, effort: 'default', label: 'Qwen4 旗舰' },
               { baseUrl: 'http://127.0.0.1:11434/v1', model: 'modelscope.cn/Qwen/Qwen3-8B-GGUF', wireApi: 'chat_completions' as const, effort: 'default', label: t('Qwen3-8B 本地单卡 (Ollama)', 'Qwen3-8B Local GPU') }
             ];
+            const translationPresets = [
+              { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', wireApi: 'chat_completions' as const, effort: 'default', label: t('DeepSeek-Chat (云端极速非推理)', 'DeepSeek-Chat (Cloud Fast Non-CoT)') },
+              { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-mt-turbo', wireApi: 'chat_completions' as const, effort: 'default', label: t('Qwen-MT-Turbo (通义云端专译)', 'Qwen-MT-Turbo (Cloud MT)') },
+              { baseUrl: 'https://discovery-api.intern-ai.org.cn/v1', model: 'Sage-S2.1-Flash', wireApi: 'responses' as const, effort: 'low', label: t('Sage-S2.1-Flash (云端低延迟档)', 'Sage-S2.1-Flash (Low Latency)') }
+            ];
+            const normalizeTagCompare = (s: string) => s.trim().toLowerCase().replace(/:latest$/, '');
+            const compactModelTitle = (raw?: string) => {
+              const s = (raw || '').trim();
+              if (!s) return t('未配置', 'Not configured');
+              return s.replace(/^modelscope\.cn\/[^/]+\//i, '').replace(/-GGUF(?::latest)?$/i, '').replace(/:latest$/i, '');
+            };
+            const presetsList = isTrans ? translationPresets : agentPresets;
             const presetIdSet = new Set(presetsList.map(p => profileKeyOf(p.baseUrl, p.model)));
-            const customSavedProfiles = savedProfiles.filter(p => !presetIdSet.has(p.id));
+            const customSavedProfiles = savedProfiles.filter(p =>
+              !presetIdSet.has(p.id) &&
+              (!isTrans || !/(?:127\.0\.0\.1|localhost):11434/i.test(p.baseUrl || ''))
+            );
+            const transInfo = liveSettings.translation;
+            const primaryHealthy = Boolean(liveSettings.configured && liveSettings.connectionStatus !== 'failed');
+            const transHealthy = transInfo?.usingDedicated
+              ? Boolean(transInfo.configured && transInfo.connectionStatus !== 'failed')
+              : primaryHealthy;
+            const activeLocalTrans = Boolean(
+              transInfo?.usingDedicated && /(?:127\.0\.0\.1|localhost):11434/i.test(transInfo.baseUrl || '')
+            );
+            const activeRemoteTrans = Boolean(transInfo?.usingDedicated && !activeLocalTrans);
+            const showEndpointForm = !isTrans || transSourceMode === 'remote';
 
             return (
               <div className="cgpt-model-pane">
                 <div className="cgpt-model-scroll">
-                  <div className="cgpt-status-bar">
-                    <span className={'status-dot ' + (liveSettings.connectionStatus === 'connected' ? '' : 'amber')} />
-                    <span>
-                      {liveSettings.connectionStatus === 'connected'
-                        ? t(`当前生效并已连接：${liveSettings.model}`, `Active & connected: ${liveSettings.model}`)
-                        : liveSettings.configured
-                          ? t(`当前生效模型：${liveSettings.model}（可点击下方测试连通性）`, `Active model: ${liveSettings.model} (ready to test)`)
-                          : t('尚未配置大模型接口', 'Model endpoint not configured yet')}
-                    </span>
+                  <div className="model-role-cards" role="tablist" aria-label={t('选择要配置的模型职责', 'Select model role to configure')}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={!isTrans}
+                      className={'model-role-card ' + (!isTrans ? 'active' : '')}
+                      disabled={busy || !!deployingTag}
+                      onClick={() => loadSlotIntoForm('agent')}
+                    >
+                      <div className="model-role-card-top">
+                        <span className="model-role-title">
+                          <Cpu size={14} />
+                          <strong>{t('Copilot 科研主模型', 'Copilot Primary Model')}</strong>
+                        </span>
+                        <span className="model-role-active-pill">
+                          <span className={'status-dot ' + (primaryHealthy ? '' : 'amber')} />
+                          <span>{compactModelTitle(liveSettings.model)}</span>
+                        </span>
+                      </div>
+                      <small>{t('负责智能体对话、六库工具编排、R 统计与正文血缘核验', 'Powers Agent chat, 6-library tools, R stats & lineage verification')}</small>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isTrans}
+                      className={'model-role-card ' + (isTrans ? 'active' : '')}
+                      disabled={busy || !!deployingTag}
+                      onClick={() => loadSlotIntoForm('translation')}
+                    >
+                      <div className="model-role-card-top">
+                        <span className="model-role-title">
+                          <Languages size={14} />
+                          <strong>{t('文稿双语翻译', 'Manuscript Translation')}</strong>
+                        </span>
+                        <span className="model-role-active-pill">
+                          <span className={'status-dot ' + (transHealthy ? '' : 'amber')} />
+                          <span>
+                            {transInfo?.usingDedicated
+                              ? (activeLocalTrans
+                                  ? t(`本机 · ${compactModelTitle(transInfo.model)}`, `Local · ${compactModelTitle(transInfo.model)}`)
+                                  : compactModelTitle(transInfo.model))
+                              : t('跟随主模型', 'Follows Primary')}
+                          </span>
+                        </span>
+                      </div>
+                      <small>{t('负责文稿库 1:1 双语同构翻译、单段精准更正与自动同步', 'Powers 1:1 bilingual sync, single-block updates & auto-sync')}</small>
+                    </button>
                   </div>
 
+                  {!isTrans && (
+                    <div className="cgpt-status-bar">
+                      <span className={'status-dot ' + (primaryHealthy ? '' : 'amber')} />
+                      <span>
+                        {liveSettings.connectionStatus === 'connected'
+                          ? t(`当前生效并已验证连通：${liveSettings.model}`, `Active & verified: ${liveSettings.model}`)
+                          : liveSettings.configured
+                            ? t(`当前生效主模型：${liveSettings.model}（可点击下方「保存并测试」校验连通性）`, `Active Primary model: ${liveSettings.model} (click "Save & Test" below to verify)`)
+                            : t('尚未配置科研主模型，请在下方选择推荐预设或填写接口信息', 'Primary model not configured yet; pick a preset or enter API details below')}
+                      </span>
+                    </div>
+                  )}
+
+                  {isTrans && (
+                    <div className="trans-source-selector-box">
+                      <div className="trans-source-head">
+                        <strong>{t('翻译引擎来源', 'Translation Engine Source')}</strong>
+                        <div className="cgpt-segmented" role="radiogroup" aria-label={t('翻译引擎来源', 'Translation Engine Source')}>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={transSourceMode === 'follow'}
+                            className={transSourceMode === 'follow' ? 'active' : ''}
+                            disabled={busy || !!deployingTag}
+                            onClick={() => void selectTranslationSourceMode('follow')}
+                          >
+                            {t('跟随主模型', 'Follow Primary')}
+                          </button>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={transSourceMode === 'local'}
+                            className={transSourceMode === 'local' ? 'active' : ''}
+                            disabled={busy || !!deployingTag}
+                            onClick={() => void selectTranslationSourceMode('local')}
+                          >
+                            {t('本机轻量模型', 'Local Fast Model')}
+                          </button>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={transSourceMode === 'remote'}
+                            className={transSourceMode === 'remote' ? 'active' : ''}
+                            disabled={busy || !!deployingTag}
+                            onClick={() => void selectTranslationSourceMode('remote')}
+                          >
+                            {t('独立云端 API', 'Cloud / Custom API')}
+                          </button>
+                        </div>
+                      </div>
+
+                      {transSourceMode === 'follow' && (
+                        <div className="trans-follow-summary-card">
+                          <div className="trans-follow-status-line">
+                            <span className={'status-dot ' + (primaryHealthy ? '' : 'amber')} />
+                            <strong>
+                              {liveSettings.configured
+                                ? t(`当前双语翻译直接复用科研主模型：${liveSettings.model}`, `Bilingual translation currently reuses Primary model: ${liveSettings.model}`)
+                                : t('科研主模型尚未配置，请先切回左侧「Copilot 科研主模型」完成配置', 'Primary model is not configured yet; configure "Copilot Primary Model" first')}
+                            </strong>
+                          </div>
+                          <p>
+                            {t(
+                              '无需重复填写 API Key，也不会额外占用本机显卡显存。若您的科研主模型开启了深度思考链导致整篇翻译耗时较长，可随时切换至上方「本机轻量模型」（显卡秒级离线快译）或「独立云端 API」（低延迟非推理接口）实现快慢分离。',
+                              'Requires no extra API key or local GPU VRAM. If your Primary model uses long reasoning chains that slow down full-manuscript translation, switch to "Local Fast Model" (offline GPU acceleration) or "Cloud / Custom API" above.'
+                            )}
+                          </p>
+                        </div>
+                      )}
+
+                      {transSourceMode === 'remote' && (
+                        <div className="cgpt-status-bar" style={{ marginTop: 10, marginBottom: 0 }}>
+                          <span className={'status-dot ' + (activeRemoteTrans && transHealthy ? '' : 'amber')} />
+                          <span>
+                            {activeRemoteTrans
+                              ? t(`当前生效独立云端快译接口：${transInfo?.model}（主模型仍为 ${liveSettings.model || '未配置'}）`, `Active dedicated cloud translation API: ${transInfo?.model} (Primary remains ${liveSettings.model || 'unconfigured'})`)
+                              : t('尚未启用独立云端快译接口：请在下方点选快译预设或填写 API 密钥后，点击底部「保存并启用」即可生效', 'Not enabled yet: pick a cloud preset or enter API details below, then click "Save & Enable"')}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isTrans && transSourceMode === 'local' && (
+                    <section className="local-mt-deploy-card" aria-label={t('本地轻量翻译模型环境预检与一键部署', 'Local Lightweight Translation Model Pre-flight & One-Click Deployment')}>
+                      <div className="local-mt-card-head">
+                        <div>
+                          <strong>
+                            {activeLocalTrans
+                              ? t(`已启用本机轻量快译：${compactModelTitle(transInfo?.model)}`, `Active Local Fast MT: ${compactModelTitle(transInfo?.model)}`)
+                              : t('选择本机开源轻量模型 · 一键预检并启用', 'Choose a Local Open-Source Fast Model · 1-Click Activate')}
+                          </strong>
+                          <small>
+                            {activeLocalTrans
+                              ? t('翻译全程在本机离线完成（自动关闭思考链开销，科研主模型保持不变）；也可在下方一键切换其他本地模型', 'Runs 100% locally with zero reasoning overhead while leaving your Primary model untouched; switch models anytime below')
+                              : t('自动核查 GPU 显存、内存、磁盘与 Ollama 状态；已缓存模型免下载直接秒启，未缓存模型自动拉取并实测启用', 'Checks GPU VRAM, RAM, disk & Ollama; cached models activate instantly, new models download, smoke-test & activate in 1 click')}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="button compact"
+                          disabled={checkingEnv || !!deployingTag}
+                          onClick={() => void refreshLocalMtEnv()}
+                        >
+                          <RefreshCw size={12} className={checkingEnv ? 'spin' : ''} />
+                          <span>{checkingEnv ? t('检测中…', 'Checking…') : t('重新体检', 'Re-check')}</span>
+                        </button>
+                      </div>
+
+                      {localMtEnv ? (
+                        <>
+                          <div className="local-mt-env-grid">
+                            <div className={'local-mt-env-pill ' + (localMtEnv.gpu.accelerated ? 'ok' : 'warn')}>
+                              <Cpu size={13} />
+                              <div>
+                                <b>{t('GPU 算力', 'GPU Compute')}</b>
+                                <span>
+                                  {localMtEnv.gpu.detected
+                                    ? `${localMtEnv.gpu.name}${localMtEnv.gpu.vramTotalGB > 0 ? ` · ${localMtEnv.gpu.vramTotalGB} GB` : ''}`
+                                    : t('未检出独显（走 CPU 推理）', 'No discrete GPU (CPU mode)')}
+                                </span>
+                              </div>
+                            </div>
+                            <div className={'local-mt-env-pill ' + (localMtEnv.memory.totalGB >= 8 ? 'ok' : 'warn')}>
+                              <SlidersHorizontal size={13} />
+                              <div>
+                                <b>{t('系统内存', 'System RAM')}</b>
+                                <span>{t(`可用 ${localMtEnv.memory.freeGB} / ${localMtEnv.memory.totalGB} GB`, `${localMtEnv.memory.freeGB} / ${localMtEnv.memory.totalGB} GB free`)}</span>
+                              </div>
+                            </div>
+                            <div className={'local-mt-env-pill ' + (localMtEnv.disk.freeGB >= 6 ? 'ok' : 'warn')}>
+                              <HardDrive size={13} />
+                              <div>
+                                <b>{t('模型盘剩余', 'Free Disk')}</b>
+                                <span>{`${localMtEnv.disk.freeGB} GB`}</span>
+                              </div>
+                            </div>
+                            <div className={'local-mt-env-pill ' + (localMtEnv.runtime.installed ? 'ok' : 'err')}>
+                              <Terminal size={13} />
+                              <div>
+                                <b>{t('本地运行时', 'Local Runtime')}</b>
+                                <span>
+                                  {localMtEnv.runtime.installed
+                                    ? (localMtEnv.runtime.serviceRunning
+                                        ? `Ollama ${localMtEnv.runtime.version} · ${t('服务在线', 'Online')}`
+                                        : `Ollama ${localMtEnv.runtime.version} · ${t('待命（点击部署自动拉起）', 'Standby (auto-starts)')}`)
+                                    : t('未安装 Ollama', 'Ollama not installed')}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {!localMtEnv.runtime.installed && (
+                            <div className="notice warning" style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                              <span>{t('预检提示：本机尚未检测到 Ollama 本地推理引擎。请先下载安装 Ollama（约 1 分钟），安装后点击右上角「重新体检」即可一键部署任意轻量快译模型。', 'Pre-flight notice: Ollama runtime was not detected on this computer. Install Ollama first, then click "Re-check" to deploy any local model in 1 click.')}</span>
+                              <a className="button compact" href={localMtEnv.runtime.downloadUrl} target="_blank" rel="noreferrer">
+                                <ExternalLink size={12} />
+                                <span>{t('下载 Ollama', 'Get Ollama')}</span>
+                              </a>
+                            </div>
+                          )}
+
+                          {deployProgress && (
+                            <div className="local-mt-progress-box" role="status">
+                              <div className="local-mt-progress-top">
+                                <span>
+                                  <LoaderCircle size={13} className="spin" />
+                                  {lang === 'en' ? deployProgress.detailEn : deployProgress.detailZh}
+                                </span>
+                                <button type="button" className="button compact" onClick={() => void handleCancelLocalDeploy()}>
+                                  {t('取消', 'Cancel')}
+                                </button>
+                              </div>
+                              <div className="local-mt-progress-track">
+                                <div className="local-mt-progress-fill" style={{ width: `${Math.max(4, Math.min(100, deployProgress.percent))}%` }} />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="local-mt-model-list">
+                            {localMtEnv.catalog.map(item => {
+                              const compat = item.compatibility;
+                              const isRecommended = localMtEnv.recommendedTag === item.tag;
+                              const isCurrentlyActive = Boolean(
+                                transInfo?.usingDedicated &&
+                                transInfo.baseUrl.includes('11434') &&
+                                normalizeTagCompare(transInfo.model) === normalizeTagCompare(item.tag) &&
+                                localMtEnv.runtime.serviceRunning
+                              );
+                              const isThisDeploying = deployingTag === item.tag;
+                              return (
+                                <div key={item.id} className={'local-mt-model-row tier-' + compat.tier + (isCurrentlyActive ? ' is-active' : '')}>
+                                  <div className="local-mt-model-info">
+                                    <div className="local-mt-model-title">
+                                      <strong>{lang === 'en' ? item.nameEn : item.nameZh}</strong>
+                                      {isRecommended && <span className="local-mt-badge rec">{t('本机推荐', 'Recommended')}</span>}
+                                      {compat.alreadyInstalled && <span className="local-mt-badge cached">{t('本地已缓存', 'Cached')}</span>}
+                                      {isCurrentlyActive && <span className="local-mt-badge active">{t('当前生效', 'Active')}</span>}
+                                    </div>
+                                    <div className="local-mt-model-meta">
+                                      <code>{item.tag}</code>
+                                      <span>· {item.paramsLabel} · ~{item.diskGB} GB · {lang === 'en' ? item.sourceLabelEn : item.sourceLabelZh}</span>
+                                    </div>
+                                    <small className="local-mt-model-desc">{lang === 'en' ? item.descEn : item.descZh}</small>
+                                    <small className={'local-mt-verdict ' + compat.tier}>
+                                      {compat.tier === 'blocked' ? '✕ ' : '✓ '}
+                                      {lang === 'en' ? compat.reasonEn : compat.reasonZh}
+                                    </small>
+                                  </div>
+                                  <div className="local-mt-model-act">
+                                    <button
+                                      type="button"
+                                      className={'button compact ' + (compat.canDeploy && !isCurrentlyActive ? 'primary' : '')}
+                                      disabled={!compat.canDeploy || !!deployingTag || busy}
+                                      title={lang === 'en' ? compat.reasonEn : compat.reasonZh}
+                                      onClick={() => void handleOneClickLocalDeploy(item.tag)}
+                                    >
+                                      {isThisDeploying ? <LoaderCircle size={13} className="spin" /> : isCurrentlyActive ? <Check size={13} /> : <Download size={13} />}
+                                      <span>
+                                        {isThisDeploying
+                                          ? t('部署中…', 'Deploying…')
+                                          : isCurrentlyActive
+                                            ? t('重新预热校验', 'Re-verify')
+                                            : compat.canDeploy
+                                              ? (compat.alreadyInstalled
+                                                  ? t('一键启动并启用', 'Instant Start & Use')
+                                                  : t('一键部署并启用', '1-Click Deploy'))
+                                              : t('预检未通过', 'Pre-flight Blocked')}
+                                      </span>
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="local-mt-custom-row">
+                            <input
+                              type="text"
+                              value={customLocalTag}
+                              disabled={!localMtEnv.runtime.installed || !!deployingTag || busy}
+                              onChange={e => setCustomLocalTag(e.target.value)}
+                              placeholder={t('也可输入任意 Ollama / ModelScope 模型标签（如 qwen2.5:1.5b 或 modelscope.cn/...）', 'Or enter any Ollama / ModelScope tag (e.g. qwen2.5:1.5b)')}
+                              aria-label={t('自定义本地模型标签', 'Custom local model tag')}
+                            />
+                            <button
+                              type="button"
+                              className="button compact"
+                              disabled={!localMtEnv.runtime.installed || !customLocalTag.trim() || !!deployingTag || busy}
+                              onClick={() => void handleOneClickLocalDeploy(customLocalTag)}
+                            >
+                              <Download size={12} />
+                              <span>{t('预检并部署', 'Check & Deploy')}</span>
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="local-mt-loading">
+                          <LoaderCircle size={15} className="spin" />
+                          <span>{t('正在检查本机 GPU 显存、内存、磁盘与本地推理引擎状态…', 'Inspecting GPU VRAM, RAM, disk space, and local runtime…')}</span>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {showEndpointForm && (
+                    <>
                   <div className="cgpt-preset-block">
                     <span className="cgpt-field-caption">
-                      {t('快速切换推荐模型（各模型独立保存专属 API Key，带 ✓ 点击即切换）', 'Quick Model Switcher (each model stores its own API key; ✓ switches in 1 click)')}
+                      {isTrans
+                        ? t('云端低延迟快译推荐预设（点击填入或一键切换）', 'Recommended Cloud Low-Latency Fast MT Presets (click to fill or switch)')
+                        : t('快速切换推荐模型（各模型独立保存专属 API Key，带 ✓ 点击即切换）', 'Quick Model Switcher (each model stores its own API key; ✓ switches in 1 click)')}
                     </span>
                     <div className="bench-pills">
                       {presetsList.map(item => {
@@ -986,20 +1554,26 @@ export function SettingsDialog({
                       <span>{t('允许连接院内局域网非加密 HTTP 端点', 'Allow plain HTTP for intranet endpoints')}</span>
                     </label>
                   </details>
+                    </>
+                  )}
                 </div>
 
-                <div className="cgpt-model-footer">
-                  {message && <div role="status" className={'notice ' + (failed ? 'warning' : 'success')}>{message}</div>}
-                  <div className="modal-actions">
-                    <button type="button" className="button" disabled={busy} onClick={() => void save(true)}>
-                      {t('保存并测试', 'Save & Test')}
-                    </button>
-                    <button type="button" className="button primary" disabled={busy} onClick={() => void save(false)}>
-                      {busy ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />}
-                      {t('保存连接', 'Save')}
-                    </button>
+                {(showEndpointForm || message) && (
+                  <div className="cgpt-model-footer">
+                    {message && <div role="status" className={'notice ' + (failed ? 'warning' : 'success')}>{localizeServerText(message, lang)}</div>}
+                    {showEndpointForm && (
+                      <div className="modal-actions">
+                        <button type="button" className="button" disabled={busy} onClick={() => void save(true)}>
+                          {t('保存并测试', 'Save & Test')}
+                        </button>
+                        <button type="button" className="button primary" disabled={busy} onClick={() => void save(false)}>
+                          {busy ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />}
+                          {isTrans ? t('保存并启用', 'Save & Enable') : t('保存连接', 'Save')}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })()}
@@ -1188,7 +1762,7 @@ export function SettingsDialog({
                   <strong>ClinSaber</strong>
                   <small>{t('临床医生的 AI 原生科研工作站 (Clinician-centered Stateful Agent for Bilingual, Evidence-verified Research)', 'AI-Native Clinician Research Workstation & Stateful Harness')}</small>
                 </div>
-                <span className="cgpt-kbd-hint">v1.0.0</span>
+                <span className="cgpt-kbd-hint">v1.0.1</span>
               </div>
 
               <div className="cgpt-row">

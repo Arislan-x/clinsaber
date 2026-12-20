@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type MouseEvent } from 'react';
-import { Blocks, BookOpen, ChartNoAxesCombined, ChevronDown, ChevronRight, Database, FileText, Folder, FolderOpen, FolderPlus, Globe, Layers, Lock, Plus, ShieldCheck, Table2, Unlock } from 'lucide-react';
+import { Blocks, BookOpen, ChartNoAxesCombined, ChevronDown, ChevronRight, Database, FileText, Folder, FolderOpen, FolderPlus, Globe, Layers, Lock, PanelLeftClose, Plus, ShieldCheck, Table2, Unlock } from 'lucide-react';
 import { api } from './api';
 import type { AssetFolder, AssetTimeMeta, Catalog, CatalogGroup, CatalogItem, Source, View } from './types';
 import {
@@ -39,12 +39,13 @@ type Props = {
   onAddPaper: () => void;
   onFolder: () => void;
   onCreatePrimary?: () => void;
+  onCollapse?: () => void;
   timestamps?: Record<string, AssetTimeMeta>;
 };
 
 function rowStyle(depth: number) { return { paddingInlineStart: 6 + depth * 10 }; }
 
-export default function Directory({ tab, catalog, projectId, open, selected, highlight, menu, onPick, onJump, onProject, onAction, onQuote, onError, onImport, onAddPaper, onFolder, onCreatePrimary, timestamps }: Props) {
+export default function Directory({ tab, catalog, projectId, open, selected, highlight, menu, onPick, onJump, onProject, onAction, onQuote, onError, onImport, onAddPaper, onFolder, onCreatePrimary, onCollapse, timestamps }: Props) {
   const { lang, t } = useI18n();
   const [rootState, setRootState] = useState<Record<string, boolean>>({});
   const [folderState, setFolderState] = useState<Record<string, boolean>>({});
@@ -504,13 +505,28 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
     : tab === 'tools' ? t('挂载外部工具', 'Mount External Tool')
       : t('新建资产', 'New Asset');
 
+  const collapseBtn = onCollapse ? (
+    <button
+      type="button"
+      className="icon-button directory-collapse-btn"
+      aria-label={t('收起资产目录', 'Collapse asset directory')}
+      title={t('收起目录树以加宽工作区画布', 'Collapse directory tree to widen canvas')}
+      onClick={onCollapse}
+    >
+      <PanelLeftClose size={14} />
+    </button>
+  ) : null;
+
   return (
     <aside className={'asset-directory ' + (open ? 'open' : '')} id={paneIds.directory} aria-label={t('资产目录', 'Asset Directory')}>
       {tab === 'data' && (
         <section className="directory-section shared-section">
           <div className="directory-heading">
             <b>{t('共享数据库', 'Shared Databases')}</b>
-            <button className="icon-button" aria-label={t('导入表格 (.xlsx/CSV)', 'Import Table')} title={t('导入表格 (.xlsx / CSV)', 'Import .xlsx / CSV')} onClick={() => onImport('private')}><Plus size={15} /></button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <button className="icon-button" aria-label={t('导入表格 (.xlsx/CSV)', 'Import Table')} title={t('导入表格 (.xlsx / CSV)', 'Import .xlsx / CSV')} onClick={() => onImport('private')}><Plus size={15} /></button>
+              {collapseBtn}
+            </div>
           </div>
           <button className={'directory-entry ' + (selected.kind === 'sources' ? 'selected' : '')} onClick={() => onPick({ kind: 'sources' })}>
             <Database size={14} /><span>{t('全部数据源', 'All Data Sources')}</span>
@@ -545,7 +561,10 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
         <section className="directory-section shared-section">
           <div className="directory-heading">
             <b>{t('共享文献库', 'Shared Library')}</b>
-            <button className="icon-button" aria-label={t('添加或同步 Zotero 文献', 'Add or Sync Zotero')} title={t('检索 PubMed / 同步本机 Zotero / 导入 BibTeX·RIS', 'Search PubMed / Sync Local Zotero / Import BibTeX·RIS')} onClick={onAddPaper}><Plus size={15} /></button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <button className="icon-button" aria-label={t('添加或同步 Zotero 文献', 'Add or Sync Zotero')} title={t('检索 PubMed / 同步本机 Zotero / 导入 BibTeX·RIS', 'Search PubMed / Sync Local Zotero / Import BibTeX·RIS')} onClick={onAddPaper}><Plus size={15} /></button>
+              {collapseBtn}
+            </div>
           </div>
           <button className={'directory-entry ' + (selected.kind === 'papers' && !selected.id ? 'selected' : '')} onClick={() => onPick({ kind: 'papers' })}>
             <BookOpen size={14} />
@@ -575,7 +594,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
             {onCreatePrimary && (
               <button
                 className="icon-button"
-                title={tab === 'document' ? t('新建文稿 (选择 Word / PPT / HTML / TXT / MD)', 'New Document (Word / PPT / HTML / TXT / MD)') : createLabel}
+                title={tab === 'document' ? t('新建文稿 (原生研究文稿 / PPTX / HTML / MD / TXT)', 'New Document (Native Manuscript / PPTX / HTML / MD / TXT)') : createLabel}
                 aria-label={createLabel}
                 onClick={onCreatePrimary}
               >
@@ -585,6 +604,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
             <button className="icon-button" title={t('新建目录', 'New Folder')} aria-label={t('新建目录', 'New Folder')} onClick={onFolder}>
               <FolderPlus size={15} />
             </button>
+            {tab !== 'data' && tab !== 'literature' && collapseBtn}
           </div>
         </div>
         {builtinTools.length > 0 && (

@@ -583,27 +583,35 @@ export async function runAgent(sessionId, text, projectId = 'followup', rawRefs 
   }
 }
 
-export async function testProvider() {
-  const s = get('settings', 'provider'); if (!isProviderConfigured(s)) throw new Error('请先填写模型连接信息。');
+export async function testProvider(target = 'agent') {
+  const slotKey = target === 'translation' ? 'translation_provider' : 'provider';
+  const s = get('settings', slotKey);
+  if (!isProviderConfigured(s)) throw new Error('请先填写模型连接信息。');
   try {
     const request = probeRequest(s); const response = await fetch(request.url, request.options);
     if (!response.ok) { const detail = await response.text(); throw new Error(`模型接口返回 ${response.status}。${response.status === 401 ? '网关要求有效的 API Key，请在本地填写。 ' : ''}${redactProviderError(detail, s).slice(0, 350)}`); }
     const result = await response.json();
-    const message = s.wireApi === 'responses'
+    const rawContent = s.wireApi === 'responses'
       ? (result.output_text || (result.output || []).flatMap(item => item.content || []).filter(part => part.type === 'output_text').map(part => part.text).join('\n'))
       : result.choices?.[0]?.message?.content;
+    const joinedMsg = Array.isArray(rawContent)
+      ? rawContent.map(p => (typeof p === 'string' ? p : p?.text || '')).join('')
+      : rawContent;
+    const message = typeof joinedMsg === 'string'
+      ? (joinedMsg.replace(/<think>[\s\S]*?<\/think>/gi, '').trim() || joinedMsg.trim())
+      : joinedMsg;
     if (!message) throw new Error('接口未返回可读文本。请检查协议和模型设置。');
-    if (get('settings', 'provider')?.version === s.version) {
+    if (get('settings', slotKey)?.version === s.version) {
       const connectionTest = { ok: true, at: new Date().toISOString() };
-      put('settings', 'provider', { ...s, connectionTest });
+      put('settings', slotKey, { ...s, connectionTest });
       recordProfileConnectionTest(s, connectionTest);
     }
     return { ok: true, message };
   } catch (e) {
     const error = redactProviderError(e.message, s);
-    if (get('settings', 'provider')?.version === s.version) {
+    if (get('settings', slotKey)?.version === s.version) {
       const connectionTest = { ok: false, at: new Date().toISOString(), error };
-      put('settings', 'provider', { ...s, connectionTest });
+      put('settings', slotKey, { ...s, connectionTest });
       recordProfileConnectionTest(s, connectionTest);
     }
     throw new Error(error);

@@ -32,6 +32,7 @@ import {
 import {
   bilingualSyncDocument, saveManuscriptAsProjectFile,
   createTextOrHtmlAssetFile, updateTextOrHtmlAssetFile, buildCustomPptxAssetFile,
+  convertFileToNativeDocument, createOrEditOfficeAssetFile,
   verifyDocumentProseWithLineage
 } from './documents-suite.mjs';
 import { forgeArtifact } from './forge.mjs';
@@ -297,7 +298,16 @@ const checkpointTools = {
     title: `发送站内学术协作邮件至 ${args.to || '指定收件人'}`,
     summary: `拟发送主题「${args.subject}」（附带 ${(args.attachments || []).length} 个研究资产附件）。`,
     assetArea: 'document'
-  })
+  }),
+  office_file_edit: args => args.file_id ? ({
+    title: '修订文稿库 DOCX/PPTX 文件原件',
+    summary: args.replacements?.length
+      ? `拟在文件（${args.file_id}）执行 ${args.replacements.length} 处原包无损文本替换。`
+      : args.append_markdown
+        ? `拟向 DOCX 文件（${args.file_id}）末尾追加段落。`
+        : `拟重写更新 DOCX 文件（${args.file_id}）。`,
+    assetArea: 'document'
+  }) : null
 };
 
 const toolLabels = {
@@ -306,8 +316,10 @@ const toolLabels = {
   catalog_edit: '调整资产目录或链接关系',
   project_create: '创建新研究项目并初始化六库目录',
   bookmark_add: '收藏在线数据库/工具链接',
-  document_create: '新建可编辑研究文稿',
+  document_create: '新建站内原生研究文稿',
   file_read: '读取项目导入文稿/附件内容',
+  file_convert_to_document: '将导入的 Word/MD/TXT 文件转化为原生研究文稿',
+  office_file_edit: '新建或原包修订 Word (.docx) / 幻灯片 (.pptx) 文件',
   data_read: '读取项目表结构与数据（遵循隐私策略）',
   data_update: '修改数据表记录',
   data_batch_update: '批量写入多行数据表记录',
@@ -429,12 +441,69 @@ export const tools = [
   },
   {
     name: 'document_create',
-    description: '在当前项目创建可编辑富文本文稿（支持 Markdown 标题、加粗、列表与表格）。注意：当医生要求对数据表进行处理并生成目标表格/队列评估表时，严禁调用此工具写文稿替代建表，必须调用 data_enrich_and_project！',
+    description: '在当前项目创建站内【原生研究文稿】（支持 1:1 双语同构、引文、Git 版本、统计血缘及富文本/三线表人机协同编辑；并非静态 .docx 文件）。注意：当医生要求对数据表进行处理并生成目标表格/队列评估表时，严禁调用此工具写文稿替代建表，必须调用 data_enrich_and_project！',
     schema: z.object({ title: z.string().trim().min(1).max(120), text: z.string().max(30000).optional(), folderId: z.string().nullable().optional() }),
     run: async (a, p) => {
-      const created = put('document', randomUUID(), { projectId: p, title: a.title, folderId: folderSlot(p, 'document', a.folderId), content: a.text ? markdownToTiptapDoc(a.text) : { type: 'doc', content: [{ type: 'paragraph' }] }, analysisIds: [], analysisLinks: {}, citationIds: [] }, { actor: 'ai', summary: '创建文稿', projectId: p });
-      await commitAssetVersion('document', created.id, { projectId: p, actor: 'ai', message: `AI 创建研究文稿「${a.title}」` });
+      const created = put('document', randomUUID(), { projectId: p, title: a.title, folderId: folderSlot(p, 'document', a.folderId), content: a.text ? markdownToTiptapDoc(a.text) : { type: 'doc', content: [{ type: 'paragraph' }] }, analysisIds: [], analysisLinks: {}, citationIds: [] }, { actor: 'ai', summary: '创建原生研究文稿', projectId: p });
+      await commitAssetVersion('document', created.id, { projectId: p, actor: 'ai', message: `AI 创建原生研究文稿「${a.title}」` });
       return created;
+    }
+  },
+  {
+    name: 'file_convert_to_document',
+    description: '将文稿库中已导入的 Word (.docx)、Markdown (.md) 或纯文本 (.txt) 文件高保真转化为站内【原生研究文稿】（完整保留原 Word 标题层级、粗斜体、列表与表格，同时原文件保留不动）。转化后即可执行 1:1 中英文双语对照翻译（document_bilingual_sync）、人工直接编辑、Git 版本追踪与统计血缘绑定。',
+    schema: z.object({
+      file_id: z.string().min(1),
+      title: z.string().trim().max(120).optional(),
+      folder_id: z.string().nullable().optional()
+    }),
+    run: async (a, p, meta) => {
+      const file = owned('document_file', a.file_id, p);
+      const isProtected = file.privacyMode === 'schema_only'
+        || Boolean(file.sourceId && sourceProtection(file.sourceId).privacyMode === 'schema_only');
+      const created = await convertFileToNativeDocument(p, a.file_id, {
+        title: a.title,
+        folderId: a.folder_id
+      }, meta?.actor || 'ai');
+      if (isProtected) {
+        return {
+          id: created.id,
+          title: created.title,
+          version: created.version,
+          sourceFileId: file.id,
+          privacyProtected: true
+        };
+      }
+      return screenPayloadForProject(created, p);
+    }
+  },
+  {
+    name: 'office_file_edit',
+    description: '在【文稿库】直接新建或修订带格式的 Word (.docx) 与 PowerPoint (.pptx) 二进制文件（人类在站内仅只读预览 .docx/.pptx，但 AI 可通过此工具直接编辑文件！）：① 传入 file_id + replacements 可在 100% 保留原 .docx/.pptx 排版、母版、页眉页脚、图片与表格的前提下执行跨文本块原包无损改字（PPTX 可用 slide_numbers 限定页码）；② 传入 file_id + append_markdown 可向既有 .docx 末尾追加段落、标题或表格；③ 传入 markdown（不传 file_id 为新建 .docx，传 file_id 为整篇重写 .docx）。若用户希望对导入的 .docx 开启站内 1:1 双语翻译或允许人工在画布改字，请优先调用 file_convert_to_document 转化为原生研究文稿。',
+    schema: z.object({
+      file_id: z.string().optional().describe('已有 .docx 或 .pptx 文件 ID；不传则根据 markdown 新建 .docx 文件'),
+      title: z.string().max(180).optional().describe('新建 .docx 文件名，或修订后重命名的文件名'),
+      folder_id: z.string().nullable().optional(),
+      replacements: z.array(z.object({
+        old_text: z.string().min(1).max(4000),
+        new_text: z.string().max(8000),
+        replace_all: z.boolean().optional().default(true)
+      })).max(50).optional().describe('原包无损局部文本替换（同时支持 .docx 与 .pptx，保留全部原版式、母版与图片）'),
+      slide_numbers: z.array(z.number().int().positive()).max(100).optional().describe('仅对 .pptx 生效：限定在指定幻灯片页码（从 1 开始）内替换文本'),
+      append_markdown: z.string().max(60000).optional().describe('仅对已有 .docx 生效：在保留原文档结构的前提下向末尾追加 Markdown 段落/标题/表格'),
+      markdown: z.string().max(120000).optional().describe('新建 .docx 或整篇重写已有 .docx 的完整 Markdown 内容')
+    }),
+    run: async (a, p, meta) => {
+      const res = await createOrEditOfficeAssetFile(p, {
+        fileId: a.file_id,
+        title: a.title,
+        folderId: a.folder_id,
+        replacements: a.replacements,
+        slideNumbers: a.slide_numbers,
+        appendMarkdown: a.append_markdown,
+        markdown: a.markdown
+      }, meta?.actor || 'ai');
+      return screenPayloadForProject(res, p);
     }
   },
   {
@@ -1411,24 +1480,33 @@ export const tools = [
   },
   {
     name: 'document_bilingual_sync',
-    description: '执行 1:1 同格式双语对照同步：保持标题层级、段落、三线表结构、文献引用角标 [1] 与 R 统计快照血缘 1:1 一致，在中文与目标学术语言（如 en-US SCI 英文）之间双向同步正式手稿。',
+    description: '执行原生研究文稿的【主文稿 ⇄ 副文稿】1:1 同格式多语种同步或主副调换：保持标题层级、段落、三线表结构、文献引用角标 [1] 与 R 统计快照血缘 1:1 一致。支持 direction="primary_to_secondary"（由主文稿翻译生成副文稿，不覆盖主文稿）、"secondary_to_primary"（由副文稿反向同步主文稿）、"swap_primary_secondary"（一键调换主副文稿正文及其语言），以及兼容旧参数 "source_to_target" / "target_to_source"。默认语言配对：中文⇄英文，日语/德语/法语等其他语言默认译为中文。',
     schema: z.object({
       document_id: z.string().optional(),
+      primary_lang: z.string().optional(),
+      secondary_lang: z.string().optional(),
+      secondary_markdown: z.string().max(40000).optional(),
       source_markdown: z.string().max(40000).optional(),
-      source_lang: z.string().optional().default('zh-CN'),
-      target_lang: z.string().optional().default('en-US'),
+      source_lang: z.string().optional(),
+      target_lang: z.string().optional(),
       journal_style: z.enum(['nature', 'nejm', 'clinical']).optional().default('nature'),
-      direction: z.enum(['source_to_target', 'target_to_source']).optional().default('source_to_target'),
+      direction: z.enum(['primary_to_secondary', 'secondary_to_primary', 'swap_primary_secondary', 'source_to_target', 'target_to_source']).optional(),
       expected_version: z.number().optional()
     }),
     run: async (a, p, meta) => {
       const doc = documentFor(p, a.document_id);
+      const resolvedDir = a.direction || (a.source_markdown !== undefined || a.source_lang !== undefined || a.target_lang !== undefined
+        ? 'source_to_target'
+        : 'primary_to_secondary');
       return bilingualSyncDocument(p, doc.id, {
+        primaryLang: a.primary_lang,
+        secondaryLang: a.secondary_lang,
+        secondaryMarkdown: a.secondary_markdown,
         sourceMarkdown: a.source_markdown,
         sourceLang: a.source_lang,
         targetLang: a.target_lang,
         journalStyle: a.journal_style,
-        direction: a.direction,
+        direction: resolvedDir,
         enabled: true,
         expectedVersion: a.expected_version,
         signal: meta?.signal
@@ -1437,10 +1515,12 @@ export const tools = [
   },
   {
     name: 'document_export_asset',
-    description: '将研究文稿一键生成为 Word (.docx)、PowerPoint 汇报幻灯片 (.pptx)、可编辑 HTML 交互报告源码 (.html)、纯文本 (.txt) 或 Markdown (.md)，并持久化存入当前项目的【文稿库】（若为 HTML 可选同步收藏至浏览器库）。',
+    description: '将站内【原生研究文稿】的指定分支（variant="primary" 主文稿 或 variant="secondary" 副文稿）一键派生导出为 Word (.docx)、PowerPoint 汇报幻灯片 (.pptx)、可编辑 HTML 交互报告源码 (.html)、纯文本 (.txt) 或 Markdown (.md)，并持久化存入当前项目的【文稿库】（可选 overwrite_file_id 更新已有同格式派生文件，若为 HTML 可选同步收藏至浏览器库）。',
     schema: z.object({
       document_id: z.string().optional(),
+      variant: z.enum(['primary', 'secondary']).optional().default('primary'),
       format: z.enum(['docx', 'pptx', 'html', 'txt', 'md']).default('html'),
+      overwrite_file_id: z.string().optional(),
       bookmark_to_browser: z.boolean().optional().default(false),
       allow_stale: z.boolean().optional().default(false),
       stale_reason: z.string().max(300).optional()
@@ -1448,6 +1528,8 @@ export const tools = [
     run: async (a, p, meta) => {
       const doc = documentFor(p, a.document_id);
       const savedFile = await saveManuscriptAsProjectFile(p, doc.id, a.format, doc.folderId ?? null, meta?.actor || 'ai', {
+        variant: a.variant,
+        overwriteFileId: a.overwrite_file_id,
         allowStale: a.allow_stale,
         staleReason: a.stale_reason
       });
@@ -1687,10 +1769,15 @@ export function buildAcriManifest({ projectId, apiBaseUrl = 'http://127.0.0.1:43
       ? portableUnixNode
       : process.execPath;
 
+  let pkgVersion = '1.0.1';
+  try {
+    pkgVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version || '1.0.1';
+  } catch { /* fallback */ }
+
   return {
     ok: true,
     service: 'ClinSaber',
-    version: '1.0.0',
+    version: pkgVersion,
     acriVersion: '1.0',
     paradigm: 'Agent-Clinician Research Interface (ACRI)',
     apiBaseUrl,

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import {
-  Blocks, BookOpen, ChartNoAxesCombined, Check, Clock, Columns3, Copy, Database, Download, ExternalLink, FileSpreadsheet, FileText, Folder,
-  FolderPlus, GitBranch, Globe, Link2, ListFilter, LoaderCircle, Lock, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles,
+  Blocks, BookOpen, ChartNoAxesCombined, Check, ChevronRight, Clock, Columns3, Copy, Database, Download, ExternalLink, FileSpreadsheet, FileText, Folder,
+  FolderPlus, FolderTree, GitBranch, Globe, Link2, ListFilter, LoaderCircle, Lock, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles,
   Table2, Trash2, Unlock, Upload
 } from 'lucide-react';
 import { api, apiRequest, downloadFile } from './api';
@@ -2012,7 +2012,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
           ? state.analyses.map(a => ({ ...a, kind: 'analysis', tag: a.syncing ? t('同步中', 'Syncing') : a.stale ? t('待更新', 'Stale') : `N=${a.n}`, updated: a.updated, created: earliestHistory.get(a.id) }))
           : tab === 'document'
             ? [
-                ...state.documents.map(d => ({ id: d.id, name: d.title, folderId: d.folderId, kind: 'document' as const, updated: d.updated, created: earliestHistory.get(d.id) })),
+                ...state.documents.map(d => ({ id: d.id, name: d.title, folderId: d.folderId, kind: 'document' as const, tag: '原生', updated: d.updated, created: earliestHistory.get(d.id) })),
                 ...state.files.map(f => ({ id: f.id, name: f.title, folderId: f.folderId, kind: 'file' as const, tag: f.format.toUpperCase(), updated: f.updated || f.createdAt, created: f.createdAt || earliestHistory.get(f.id) }))
               ]
             : tab === 'tools'
@@ -2141,7 +2141,19 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
     <main className="work-pane scoped-workspace">
       <div className="work-tabs">
         <button className="directory-toggle icon-button" aria-label={t('资产目录', 'Asset directory')} aria-expanded={directoryOpen} onClick={() => setDirectoryOpen(!directoryOpen)}><Folder size={16} /></button>
-        <button className="icon-button desktop-dir-toggle" aria-expanded={!dirCollapsed} title={dirCollapsed ? t('展开目录树', 'Show directory') : t('收起目录树加宽画布', 'Hide directory')} onClick={() => setDirCollapsed(!dirCollapsed)}><Columns3 size={15} /></button>
+        {dirCollapsed && (
+          <button
+            type="button"
+            className="reopen-pane-pill reopen-directory-pill desktop-dir-toggle"
+            aria-expanded={false}
+            title={t('展开当前库资产目录树', 'Expand asset directory tree')}
+            onClick={() => setDirCollapsed(false)}
+          >
+            <FolderTree size={14} />
+            <span>{t('目录', 'Files')}</span>
+            <ChevronRight size={13} className="reopen-pill-chevron" />
+          </button>
+        )}
         {tabDefs.map(([id, zhLabel, enLabel, Icon]) => {
           const label = lang === 'en' ? enLabel : zhLabel;
           return (
@@ -2180,6 +2192,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
           onImport={importSource}
           onAddPaper={() => { pick({ kind: 'papers' }); setOperation('paper'); }}
           onFolder={() => setOperation('folder')}
+          onCollapse={() => setDirCollapsed(true)}
           onCreatePrimary={
             tab === 'document' ? () => setOperation('document')
               : tab === 'analysis' ? () => setOperation('analysis')
@@ -2343,7 +2356,9 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                       key={doc.id}
                       document={doc}
                       scope={scope}
-                      modelConfigured={state.settings.configured}
+                      modelConfigured={Boolean(state.settings.configured || state.settings.translation?.usingDedicated)}
+                      translationModelLabel={state.settings.translation?.effectiveModel || state.settings.model || ''}
+                      usingDedicatedTranslation={Boolean(state.settings.translation?.usingDedicated)}
                       guided={(state.policy?.autonomyMode ?? (state.policy?.checkpointMode ? 'copilot' : 'guided')) === 'guided'}
                       papers={projectPapers}
                       analyses={state.analyses}
@@ -2364,6 +2379,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                     scope={scope}
                     onOpenInBrowser={openHtmlInBrowser}
                     onBookmarkInBrowser={bookmarkHtmlInBrowser}
+                    onOpenDocument={docId => pick({ kind: 'document', id: docId }, 'document')}
                     onOpenInCompiler={fid => {
                       setCompilerFileId(fid);
                       pick({ kind: 'tool', id: `${state.project.id}:tool:compiler` }, 'tools');
@@ -2380,7 +2396,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                       onRename={renameActiveFolder}
                       meta={
                         <span className="head-meta-inline">
-                          <span>{t(`${state.project.name} · 支持 Word 文稿、PPT、HTML 源码、TXT、Markdown 与 PDF`, `${state.project.name} · Word Manuscripts, PPT, HTML Source, TXT, Markdown & PDF`)}</span>
+                          <span>{t(`${state.project.name} · 支持原生研究文稿，以及 DOCX、PPTX、HTML、Markdown、TXT 与 PDF 文件`, `${state.project.name} · Native Research Manuscripts, DOCX, PPTX, HTML, Markdown, TXT & PDF`)}</span>
                           <TimeChip updated={folder?.updated || state.project.updated} />
                         </span>
                       }
@@ -2662,11 +2678,11 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
               name: 'docType',
               label: t('文稿类型', 'Document Type'),
               options: [
-                ['docx', t('Word 研究文稿 (.docx · 支持双语同构、引文与统计血缘)', 'Word Research Manuscript (.docx · Bilingual, Citations & Lineage)')],
-                ['pptx', t('汇报幻灯片 (.pptx · 自动载入课题统计图与提纲)', 'Presentation Slides (.pptx · Cohort & Figures Deck)')],
-                ['html', t('HTML 网页源码 (.html · 源码编辑 + 浏览器库浏览)', 'HTML Source Code (.html · Code Editor & Browser Preview)')],
-                ['txt', t('纯文本 (.txt)', 'Plain Text (.txt)')],
-                ['md', t('Markdown 文档 (.md)', 'Markdown (.md)')]
+                ['native', t('原生研究文稿（站内活文稿 · 支持 1:1 双语同构、引文、Git 与统计血缘）', 'Native Research Manuscript (Live · 1:1 Bilingual, Citations, Git & Lineage)')],
+                ['pptx', t('汇报幻灯片 (.pptx · 自动载入课题统计图与提纲，只读预览 / AI 可编辑)', 'Presentation Slides (.pptx · Cohort & Figures Deck, Read-Only / AI-Editable)')],
+                ['html', t('HTML 网页源码 (.html · 代码原生可编辑 + 浏览器库浏览)', 'HTML Source Code (.html · Editable Code & Browser Preview)')],
+                ['md', t('Markdown 文档 (.md · 代码原生可编辑 + 可视化排版)', 'Markdown (.md · Editable Source & Visual Reader)')],
+                ['txt', t('纯文本 (.txt · 文本原生可编辑)', 'Plain Text (.txt · Editable Text)')]
               ]
             },
             {
@@ -2678,8 +2694,8 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
           onClose={() => setOperation(null)}
           onError={onError}
           onSubmit={async b => {
-            const fmt = b.docType || 'docx';
-            if (fmt === 'docx') {
+            const fmt = b.docType || 'native';
+            if (fmt === 'native' || fmt === 'docx') {
               const d = await api<Manuscript>(scope + '/documents', 'POST', { title: b.title, folderId });
               setOperation(null);
               pick({ kind: 'document', id: d.id }, 'document');

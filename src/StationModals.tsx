@@ -618,7 +618,7 @@ export function StationMailModal({
           <div className="filter-rules-header">
             <b>{t('随信打包的站内资产', 'Attached Workstation Assets')}</b>
             <label className="git-inline-label">
-              {t('文稿格式：', 'Manuscript Format:')}
+              {t('原生文稿导出格式：', 'Native Manuscript Format:')}
               <select value={docFormat} onChange={e => setDocFormat(e.target.value as typeof docFormat)}>
                 <option value="docx">Word (.docx)</option>
                 <option value="pptx">Slides (.pptx)</option>

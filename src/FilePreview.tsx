@@ -1,9 +1,9 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BookmarkPlus, ChartNoAxesCombined, ChevronLeft, ChevronRight, Clock, Code2, Check, Copy, Download,
-  ExternalLink, Eye, FileText, Globe, Layers, LoaderCircle, Palette, Presentation, Save, Table2, TerminalSquare
+  ExternalLink, Eye, FileText, Globe, Layers, LoaderCircle, Palette, Presentation, Save, Sparkles, Table2, TerminalSquare
 } from 'lucide-react';
-import type { ProjectFile } from './types';
+import type { Manuscript, ProjectFile } from './types';
 import { api, tr, downloadFile, getUiToken, withSandboxedHtmlCsp } from './api';
 import { formatTimeTooltip, formatUpdatedLabel, useI18n } from './i18n';
 import MarkdownView from './MarkdownView';
@@ -103,11 +103,12 @@ async function readPage(archive: ZipArchive, name: string, objectUrls: Set<strin
   return { paragraphs: parseParagraphs(doc), images };
 }
 
-async function loadContent(url: string, format: string, signal: AbortSignal, objectUrls: Set<string>, nonce = 0): Promise<Content> {
+async function loadContent(url: string, format: string, signal: AbortSignal, objectUrls: Set<string>, cacheVersion = '0'): Promise<Content> {
   const sep = url.includes('?') ? '&' : '?';
+  const vParam = encodeURIComponent(cacheVersion);
   const fetchUrl = ['html', 'htm', 'txt', 'md'].includes(format)
-    ? `${url}?raw=1&_v=${nonce}`
-    : `${url}${sep}_v=${nonce}`;
+    ? `${url}?raw=1&_v=${vParam}`
+    : `${url}${sep}_v=${vParam}`;
   const uiToken = getUiToken();
   const headers: Record<string, string> = uiToken ? { 'X-ClinSaber-UI-Token': uiToken } : {};
   const response = await fetch(fetchUrl, { signal, cache: 'no-store', headers });
@@ -338,6 +339,7 @@ export default function FilePreview({
   onOpenInBrowser,
   onBookmarkInBrowser,
   onOpenInCompiler,
+  onOpenDocument,
   onRename,
   onRefresh,
   onError
@@ -348,6 +350,7 @@ export default function FilePreview({
   onOpenInBrowser?: (renderUrl: string, title: string) => void;
   onBookmarkInBrowser?: (renderUrl: string, title: string) => Promise<void>;
   onOpenInCompiler?: (fileId: string) => void;
+  onOpenDocument?: (docId: string) => void;
   onRename?: (nextName: string) => Promise<unknown> | void;
   onRefresh?: () => Promise<void>;
   onError?: (msg: string) => void;
@@ -357,6 +360,7 @@ export default function FilePreview({
   const [draftCode, setDraftCode] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [restyling, setRestyling] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -394,7 +398,8 @@ export default function FilePreview({
     const controller = new AbortController(), objectUrls = new Set<string>();
     setDirty(false);
     setError('');
-    void loadContent(url, file.format, controller.signal, objectUrls, reloadNonce)
+    const cacheVersion = `${reloadNonce}:${file.updated || ''}:${file.size || 0}`;
+    void loadContent(url, file.format, controller.signal, objectUrls, cacheVersion)
       .then(c => {
         if (!controller.signal.aborted) {
           setContent(c);
@@ -403,7 +408,7 @@ export default function FilePreview({
       })
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => { controller.abort(); for (const image of objectUrls) URL.revokeObjectURL(image); };
-  }, [url, file.format, legacy, reloadNonce, file.size]);
+  }, [url, file.format, legacy, reloadNonce, file.size, file.updated]);
 
   useEffect(() => {
     if (!isPptx || !content?.pages.length || pptxViewMode !== 'single') return;
@@ -460,6 +465,20 @@ export default function FilePreview({
     }
   }
 
+  async function convertToNativeManuscript() {
+    if (!scope || file.format !== 'docx') return;
+    setConverting(true);
+    try {
+      const created = await api<Manuscript>(`${scope}/files/${file.id}/convert-to-document`, 'POST', {});
+      if (onRefresh) await onRefresh();
+      if (created?.id) onOpenDocument?.(created.id);
+    } catch (e) {
+      onError?.((e as Error).message);
+    } finally {
+      setConverting(false);
+    }
+  }
+
   const lineCount = draftCode ? draftCode.split('\n').length : 1;
   const sizeLabel = formatFileSize(file.size);
   const fileUpdatedText = formatUpdatedLabel(lastSavedAt, lang);
@@ -480,9 +499,9 @@ export default function FilePreview({
                 : isHtml
                   ? t(' · 源码编辑器（支持浏览器库与外置浏览器渲染）', ' · Source Editor (Browser Library & External Preview)')
                   : isPptx
-                    ? t(` · 1:1 原生画布渲染${content?.pages.length ? `（共 ${content.pages.length} 页）` : ''}`, ` · 1:1 Native Slide Canvas${content?.pages.length ? ` (${content.pages.length} slides)` : ''}`)
+                    ? t(` · 1:1 画布只读预览（AI 可编辑）${content?.pages.length ? ` · 共 ${content.pages.length} 页` : ''}`, ` · 1:1 Read-Only Slide Preview (AI-Editable)${content?.pages.length ? ` · ${content.pages.length} slides` : ''}`)
                     : file.format === 'docx'
-                      ? t(' · 站内原生结构预览', ' · In-Station Native Preview')
+                      ? t(' · Word 原件只读预览（AI 可编辑 · 可转为原生研究文稿）', ' · Read-Only Word Preview (AI-Editable · Convertible to Native Manuscript)')
                       : isEditableText
                         ? t(' · 文本编辑器', ' · Text Editor')
                         : ''}
@@ -616,6 +635,18 @@ export default function FilePreview({
                 </button>
               )}
             </>
+          )}
+          {file.format === 'docx' && scope && onOpenDocument && (
+            <button
+              type="button"
+              className="button primary"
+              disabled={converting}
+              title={t('保留当前 .docx 原件不变，将其标题、段落与表格高保真转化为支持 1:1 中英翻译、人工编辑、Git 版本与统计血缘的原生研究文稿', 'Keep this .docx intact and convert its headings, paragraphs, and tables into a Native Research Manuscript for 1:1 bilingual translation, human editing, Git, and lineage')}
+              onClick={() => void convertToNativeManuscript()}
+            >
+              {converting ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />}
+              {converting ? t('转化中…', 'Converting…') : t('转为原生研究文稿', 'Convert to Native Manuscript')}
+            </button>
           )}
           {scope ? (
             <button type="button" className="button" disabled={downloading} onClick={startDownload}>

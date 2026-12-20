@@ -671,7 +671,7 @@ export function buildSmartDeckSpecFromDocument(docId, options = {}) {
   const projTables = tables(projId);
   const projAnalyses = analyses(projId);
   const projPapers = projectPapers(projId);
-  const normalized = upgradeLegacyMarkdownDoc(d.content);
+  const normalized = upgradeLegacyMarkdownDoc(options.contentOverride || d.content);
   const deckTitle = cleanText(options.titleOverride || d.title || `${project.name} 研究汇报`, 120);
   const themeId = options.theme || 'nature_emerald';
 

@@ -39,5 +39,6 @@ export function redactProviderError(message,s={}){
 }
 export function probeRequest(s){
   const responses=s.wireApi==='responses';
-  return {url:s.baseUrl+(responses?'/responses':'/chat/completions'),options:{method:'POST',headers:providerHeaders(s),body:JSON.stringify(responses?{model:s.model,input:'请只回复：连接成功',store:s.storeResponses===true,...(s.reasoningEffort&&s.reasoningEffort!=='default'?{reasoning:{effort:s.reasoningEffort}}:{}),max_output_tokens:512}:{model:s.model,messages:[{role:'user',content:'请只回复：连接成功'}],max_tokens:30}),signal:AbortSignal.timeout(60000)}};
+  const disableChatCoT=!responses&&(s.reasoningEffort==='none'||(/:11434\b/.test(s.baseUrl||'')&&(!s.reasoningEffort||s.reasoningEffort==='default')));
+  return {url:s.baseUrl+(responses?'/responses':'/chat/completions'),options:{method:'POST',headers:providerHeaders(s),body:JSON.stringify(responses?{model:s.model,input:'请只回复：连接成功',store:s.storeResponses===true,...(s.reasoningEffort&&s.reasoningEffort!=='default'?{reasoning:{effort:s.reasoningEffort}}:{}),max_output_tokens:512}:{model:s.model,...(disableChatCoT?{reasoning_effort:'none'}:{}),messages:[{role:'user',content:'请只回复：连接成功'}],max_tokens:512}),signal:AbortSignal.timeout(60000)}};
 }

@@ -1,7 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { dataDir, get, put, remove } from './store.mjs';
+import JSZip from 'jszip';
+import { Document, Paragraph, HeadingLevel, Packer, TextRun, Table, TableRow, TableCell } from 'docx';
+import { dataDir, events, get, put, remove } from './store.mjs';
 import { analyses, analysisSummaryForExport } from './analysis.mjs';
 import {
   owner, owned, projectOf, projectAssets, projectPapers, projectDataset, folderSlot, checkFolder,
@@ -10,7 +12,7 @@ import {
 } from './projects.mjs';
 import { saveDocument, exportDocx } from './domain.mjs';
 import { isProviderConfigured, providerHeaders, redactProviderError } from './provider.mjs';
-import { tiptapDocToMarkdown, markdownToTiptapDoc, upgradeLegacyMarkdownDoc } from './markdown.mjs';
+import { tiptapDocToMarkdown, markdownToTiptapDoc, upgradeLegacyMarkdownDoc, inlineNodeToMarkdown, parseInlineMarks } from './markdown.mjs';
 import { commitAssetVersion } from './vcs.mjs';
 import { PPTX_THEMES, buildSmartDeckSpecFromDocument, renderDeckSpecToBuffer } from './pptx-studio.mjs';
 import { assessDeliveryFreshness, enforceDeliveryFreshness } from './freshness.mjs';
@@ -22,9 +24,129 @@ const LANG_LABELS = {
   'zh-CN': '简体中文 (Chinese)',
   'en-US': '学术英文 (Academic English)',
   'ja-JP': '日本語 (Japanese)',
+  'ko-KR': '한국어 (Korean)',
   'de-DE': 'Deutsch (German)',
-  'fr-FR': 'Français (French)'
+  'fr-FR': 'Français (French)',
+  'es-ES': 'Español (Spanish)'
 };
+
+export function defaultSecondaryLanguageFor(primaryLang) {
+  if (primaryLang === 'zh-CN') return 'en-US';
+  if (primaryLang === 'en-US') return 'zh-CN';
+  // 日语等其他语言默认转换为中文
+  return 'zh-CN';
+}
+
+export function detectManuscriptLanguage(text, fallbackLang = 'zh-CN') {
+  const clean = String(text ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/【统计快照 · [^】\n]+】/g, ' ');
+  const kana = (clean.match(/[\u3040-\u30ff]/g) || []).length;
+  if (kana >= 2) return 'ja-JP';
+  const hangul = (clean.match(/[\uac00-\ud7af]/g) || []).length;
+  if (hangul >= 2) return 'ko-KR';
+  const cjk = (clean.match(/[\u4e00-\u9fff]/g) || []).length;
+  const latin = (clean.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g) || []).length;
+  if (cjk >= 4 && cjk * 3 >= latin) return 'zh-CN';
+  if (latin >= 6) {
+    if (/[äöüßÄÖÜ]/.test(clean) || (clean.match(/\b(und|der|die|das|für|mit|studie|patienten|ergebnisse)\b/gi) || []).length >= 2) {
+      return 'de-DE';
+    }
+    if (/[éèêëàâùûçœæ]/i.test(clean) || (clean.match(/\b(les|des|dans|pour|avec|étude|patients|résultats)\b/gi) || []).length >= 2) {
+      return 'fr-FR';
+    }
+    if (/[ñ¿¡]/i.test(clean) || (clean.match(/\b(los|las|del|para|con|estudio|pacientes)\b/gi) || []).length >= 2) {
+      return 'es-ES';
+    }
+    return 'en-US';
+  }
+  if (cjk > 0) return 'zh-CN';
+  if (latin > 0) return 'en-US';
+  return fallbackLang || 'zh-CN';
+}
+
+export function normalizePrimarySecondaryBilingual(doc, fallbackLang = 'zh-CN') {
+  const currentBodyMd = tiptapDocToMarkdown(upgradeLegacyMarkdownDoc(doc.content));
+  const prev = doc.bilingual || {};
+  const detectedPrimary = detectManuscriptLanguage(currentBodyMd, fallbackLang);
+
+  if (prev.mode === 'primary_secondary') {
+    const primaryLangPref = prev.primaryLangPref || 'auto';
+    const primaryLang = primaryLangPref === 'auto'
+      ? detectManuscriptLanguage(currentBodyMd, prev.primaryLang || fallbackLang)
+      : primaryLangPref;
+    const secondaryLangPref = prev.secondaryLangPref || 'auto';
+    let secondaryLang = secondaryLangPref === 'auto'
+      ? defaultSecondaryLanguageFor(primaryLang)
+      : secondaryLangPref;
+    if (secondaryLangPref === 'auto' && secondaryLang === primaryLang) {
+      secondaryLang = defaultSecondaryLanguageFor(primaryLang);
+    }
+    const secondaryMarkdown = typeof prev.secondaryMarkdown === 'string'
+      ? prev.secondaryMarkdown
+      : (typeof prev.sourceMarkdown === 'string' ? prev.sourceMarkdown : '');
+    if (doc.id && prev.lastSyncedAt && !prev.needsSync && secondaryMarkdown.trim() && !existsSync(blockCacheFilePath(doc.id))) {
+      recordAlignedBlocksToCache(doc.id, markdownToTiptapDoc(currentBodyMd), markdownToTiptapDoc(secondaryMarkdown), primaryLang, secondaryLang, prev.journalStyle || 'nature');
+    }
+    return {
+      mode: 'primary_secondary',
+      enabled: Boolean(prev.enabled),
+      primaryLangPref,
+      secondaryLangPref,
+      primaryLang,
+      secondaryLang,
+      secondaryMarkdown,
+      journalStyle: prev.journalStyle || 'nature',
+      autoSync: Boolean(prev.autoSync),
+      lastSyncedAt: prev.lastSyncedAt,
+      needsSync: Boolean(prev.needsSync),
+      engine: prev.engine
+    };
+  }
+
+  // Legacy migration: preserve genuinely synced translations; clear stale duplicate copies from old init_from_body
+  const hadGenuineSync = Boolean(prev.lastSyncedAt) &&
+    typeof prev.sourceMarkdown === 'string' &&
+    prev.sourceMarkdown.trim() &&
+    prev.sourceMarkdown.trim() !== currentBodyMd.trim();
+
+  if (hadGenuineSync) {
+    const primaryLang = prev.targetLang || detectedPrimary;
+    const secondaryLang = prev.sourceLang || defaultSecondaryLanguageFor(primaryLang);
+    return {
+      mode: 'primary_secondary',
+      enabled: Boolean(prev.enabled),
+      primaryLangPref: primaryLang,
+      secondaryLangPref: secondaryLang,
+      primaryLang,
+      secondaryLang,
+      secondaryMarkdown: prev.sourceMarkdown,
+      journalStyle: prev.journalStyle || 'nature',
+      autoSync: Boolean(prev.autoSync),
+      lastSyncedAt: prev.lastSyncedAt,
+      needsSync: Boolean(prev.needsSync),
+      engine: prev.engine
+    };
+  }
+
+  const primaryLang = detectedPrimary;
+  const secondaryLang = defaultSecondaryLanguageFor(primaryLang);
+  return {
+    mode: 'primary_secondary',
+    enabled: Boolean(prev.enabled),
+    primaryLangPref: 'auto',
+    secondaryLangPref: 'auto',
+    primaryLang,
+    secondaryLang,
+    secondaryMarkdown: '',
+    journalStyle: prev.journalStyle || 'nature',
+    autoSync: Boolean(prev.autoSync),
+    lastSyncedAt: undefined,
+    needsSync: false,
+    engine: undefined
+  };
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -49,18 +171,97 @@ function orderedDocumentReferences(doc) {
   return refPapers;
 }
 
-const protectedText = /【统计快照 · [^】\n]+】|\[\d+(?:\s*[-–,]\s*\d+)*\]|\([^()\n]{1,80},\s*(?:18|19|20)\d{2}[a-z]?\)|[-+−]?(?:\d+(?:[.,]\d+)*|[.,]\d+)(?:[eE][-+]?\d+)?%?/gu;
+const protectedText = /`[^`\n]+`|【统计快照 · [^】\n]+】|https?:\/\/[^\s<>)\]]*[^\s<>.,;:!?)\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z]+(?:-[A-Za-z]+)*-?\d+(?:[.-][A-Za-z0-9]+)*|\[\d+(?:\s*[-–,]\s*\d+)*\]|\([^()\n]{1,80},\s*(?:18|19|20)\d{2}[a-z]?\)|(?<![A-Za-z0-9])[-+−]?(?:\d+(?:,\d{3})*(?:\.\d+)*|\.\d+)(?:[eE][-+]?\d+)?%?/gu;
+
+function normalizeProtectedFact(tok) {
+  const s = String(tok || '');
+  if (
+    s.startsWith('`') ||
+    s.startsWith('【统计快照') ||
+    s.startsWith('[') ||
+    s.startsWith('(') ||
+    /^https?:\/\//i.test(s) ||
+    s.includes('@') ||
+    /^[A-Za-z]/.test(s)
+  ) {
+    return s;
+  }
+  // Allow thousands separators ("12,500" <-> "12500") and minus/sign phrasing ("-25.0%" <-> "缩短 25.0%")
+  // while keeping exact significant digits & decimals ("0.042" !== "0.0042", "29" !== "28").
+  return s.replace(/^[-+−]/, '').replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1');
+}
+
+function structuralAnchorSnapshot(node) {
+  if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'codeBlock') {
+    const text = (node.content || []).map(child => child.text || '').join('');
+    const anchor = text.match(/^【统计快照 · [^】]+】/)?.[0];
+    return [node.type, node.attrs?.level, anchor, node.type === 'codeBlock' ? text : null];
+  }
+  return [node.type, ...(node.content || []).map(structuralAnchorSnapshot)];
+}
 
 function translationSnapshot(node) {
   if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'codeBlock') {
     const text = (node.content || []).map(child => child.text || '').join('');
     const anchor = text.match(/^【统计快照 · [^】]+】/)?.[0];
-    return [node.type, node.attrs?.level, anchor, node.type === 'codeBlock' ? text : text.match(protectedText) || []];
+    const inlineMd = node.type === 'codeBlock' ? text : inlineNodeToMarkdown(node);
+    const facts = node.type === 'codeBlock'
+      ? text
+      : (inlineMd.match(protectedText) || []).map(normalizeProtectedFact).sort();
+    return [node.type, node.attrs?.level, anchor, facts];
   }
   return [node.type, ...(node.content || []).map(translationSnapshot)];
 }
 
-async function callModelForTranslation(provider, { markdown, sourceLang, targetLang, journalStyle = 'nature', structured = false, signal }) {
+async function parseResponsesApiOutput(res) {
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('text/event-stream') && res.body) {
+    const decoder = new TextDecoder('utf-8');
+    let buf = '';
+    let acc = '';
+    let fallbackDone = '';
+    let streamErr = '';
+    const consumeLine = rawLine => {
+      const line = rawLine.replace(/\r$/, '');
+      if (!line.startsWith('data:')) return;
+      const dataStr = line.slice(5).trim();
+      if (!dataStr || dataStr === '[DONE]') return;
+      try {
+        const ev = JSON.parse(dataStr);
+        if (ev.type === 'response.output_text.delta' && ev.delta) acc += ev.delta;
+        else if (ev.type === 'response.output_text.done' && ev.text) fallbackDone = ev.text;
+        else if (ev.type === 'response.failed' || ev.type === 'error') {
+          streamErr = ev.response?.error?.message || ev.error?.message || ev.message || '模型流式响应中断。';
+        } else if (ev.type === 'response.completed' && !acc && !fallbackDone && Array.isArray(ev.response?.output)) {
+          fallbackDone = ev.response.output
+            .filter(i => i.type === 'message')
+            .flatMap(i => i.content || [])
+            .filter(c => c.type === 'output_text')
+            .map(c => c.text)
+            .join('\n');
+        }
+      } catch { /* ignore partial SSE chunk */ }
+    };
+    for await (const chunk of res.body) {
+      buf += decoder.decode(chunk, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n')) !== -1) {
+        consumeLine(buf.slice(0, idx));
+        buf = buf.slice(idx + 1);
+      }
+    }
+    buf += decoder.decode();
+    if (buf.trim()) consumeLine(buf);
+    if (!acc && !fallbackDone && streamErr) throw new Error(streamErr);
+    return acc || fallbackDone;
+  }
+  const json = await res.json();
+  if (json.error?.message) throw new Error(String(json.error.message));
+  if (json.status && json.status !== 'completed') throw new Error('模型未完成整篇翻译。');
+  return json.output_text || (json.output || []).flatMap(item => item.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\n');
+}
+
+async function callModelForTranslation(provider, { markdown, sourceLang, targetLang, journalStyle = 'nature', structured = false, blockCount = 0, extraInstruction = '', signal }) {
   const srcName = LANG_LABELS[sourceLang] || sourceLang;
   const tgtName = LANG_LABELS[targetLang] || targetLang;
   const styleDesc = journalStyle === 'nejm'
@@ -73,21 +274,28 @@ async function callModelForTranslation(provider, { markdown, sourceLang, targetL
     `You are ClinSaber's native bilingual medical manuscript authoring engine.`,
     `Translate and refine the author's ${srcName} working draft into publication-grade ${tgtName} following ${styleDesc}.`,
     ...(structured ? [
-      'Translate each entry of the supplied JSON array in place. The entries are consecutive inline fragments that will be rebuilt into the original document.',
-      'Preserve each ⟦M0⟧ style placeholder verbatim and in the same entry and order. It contains an immutable citation, number, or statistical anchor.',
-      'Return only a JSON array of translated strings of the same length and in the same order. Keep whitespace at the ends of inline fragments.'
+      'Translate each entry of the supplied JSON array of Markdown blocks in place. Each entry is one heading, paragraph, list item, or table cell that will be slotted directly back into the original document.',
+      'Preserve inline Markdown emphasis (**bold** and *italic*) around the corresponding translated phrases.',
+      'Preserve every ⟦M0⟧ style placeholder verbatim (each placeholder in an entry must appear exactly once in that same translated entry; natural target-language word order within the entry is allowed, except if an entry starts with ⟦M0⟧ representing a statistical snapshot header, keep ⟦M0⟧ at the very start).',
+      'Return ONLY a valid JSON array of translated strings with the exact same length and order, with no Markdown code fences or extra commentary.',
+      ...(extraInstruction ? [extraInstruction] : [])
     ] : [
       `STRICT PROVENANCE RULES:`,
-      `1. Preserve EVERY Markdown heading (#, ##, ###), Markdown table structure (| ... |), and bullet list.`,
-      `2. Keep all numbers (including signs, decimals and percentages), code blocks, and citation markers exactly as written and in the same block, table cell and order. Maintain paragraph boundaries.`,
-      `3. If a paragraph starts with "【统计快照 · <Name>】", KEEP the exact prefix "【统计快照 · <Name>】" intact at the start of that paragraph so ClinSaber's reactive R snapshot synchronization continues to bind to it, and translate only the remainder of that paragraph into ${tgtName}.`,
-      `4. Output ONLY the translated Markdown manuscript without code fences or commentary.`
-    ])
+      `1. Preserve EVERY Markdown heading (#, ##, ###), Markdown table structure (| ... |), and bullet/numbered list.`,
+      `2. Maintain exact 1:1 top-level block boundaries${blockCount > 0 ? ` (input has ${blockCount} top-level blocks; output MUST have ${blockCount} top-level blocks)` : ''}: NEVER merge two paragraphs into one (even if a parenthetical or sentence continues after a blank line) and NEVER split one paragraph into two (for example, translate "Sincerely," as a single paragraph such as "此致敬礼，" rather than splitting into two paragraphs).`,
+      `3. Keep every Arabic numeral literally as Arabic digits (including keeping "0" as "0" rather than "零" or "zero"), and preserve all URLs, DOIs, email addresses, model/protocol identifiers, code blocks, and citation markers ([1] or (Author, Year)) in the same paragraph/table cell. Do NOT convert spelled-out number words (such as "two", "three", "five" or "两", "三", "五") into Arabic digits or vice versa.`,
+      `4. If a paragraph starts with "【统计快照 · <Name>】", KEEP the exact prefix "【统计快照 · <Name>】" intact at the start of that paragraph so ClinSaber's reactive R snapshot synchronization continues to bind to it, and translate only the remainder of that paragraph into ${tgtName}.`,
+      `5. Output ONLY the translated Markdown manuscript without code fences or commentary.`
+    ]),
+    ...(provider.wireApi !== 'responses' && /qwen3/i.test(provider.model || '') ? ['/no_think'] : [])
   ].join('\n');
 
   let out;
   const timeout = AbortSignal.timeout(180000);
   const requestSignal = signal ? AbortSignal.any([timeout, signal]) : timeout;
+  const fastTranslationEffort = (provider.reasoningEffort && provider.reasoningEffort !== 'default' && provider.reasoningEffort !== 'none')
+    ? 'low'
+    : null;
   if (provider.wireApi === 'responses') {
     const res = await fetch(`${provider.baseUrl}/responses`, {
       method: 'POST',
@@ -99,7 +307,7 @@ async function callModelForTranslation(provider, { markdown, sourceLang, targetL
           { role: 'user', content: markdown }
         ],
         store: provider.storeResponses === true,
-        ...(provider.reasoningEffort && provider.reasoningEffort !== 'default' ? { reasoning: { effort: provider.reasoningEffort } } : {})
+        ...(fastTranslationEffort ? { reasoning: { effort: fastTranslationEffort } } : {})
       }),
       signal: requestSignal
     });
@@ -107,15 +315,15 @@ async function callModelForTranslation(provider, { markdown, sourceLang, targetL
       const detail = await res.text().catch(() => '');
       throw new Error(`双语引擎接口返回 ${res.status}：${redactProviderError(detail, provider).slice(0, 260)}`);
     }
-    const json = await res.json();
-    if (json.status && json.status !== 'completed') throw new Error('模型未完成整篇翻译。');
-    out = json.output_text || (json.output || []).flatMap(item => item.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\n');
+    out = await parseResponsesApiOutput(res);
   } else {
+    const disableLocalCoT = provider.reasoningEffort === 'none' || /:11434\b/.test(provider.baseUrl || '');
     const res = await fetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: providerHeaders(provider),
       body: JSON.stringify({
         model: provider.model,
+        ...(disableLocalCoT ? { reasoning_effort: 'none' } : {}),
         messages: [
           { role: 'system', content: sys },
           { role: 'user', content: markdown }
@@ -130,58 +338,394 @@ async function callModelForTranslation(provider, { markdown, sourceLang, targetL
     }
     const json = await res.json();
     if (json.choices?.[0]?.finish_reason === 'length') throw new Error('模型未完成整篇翻译。');
-    out = json.choices?.[0]?.message?.content;
+    const msgContent = json.choices?.[0]?.message?.content;
+    out = Array.isArray(msgContent)
+      ? msgContent.map(part => (typeof part === 'string' ? part : part?.text || '')).join('')
+      : msgContent;
   }
   if (typeof out !== 'string' || !out.trim()) throw new Error('模型未返回有效译文。');
-  const text = out.trim();
-  return text.match(/^```(?:markdown|md|json)[ \t]*\r?\n([\s\S]+)\r?\n```$/i)?.[1] ?? text;
+  const strippedThink = out.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const text = strippedThink || out.trim();
+  return text.match(/^```(?:[a-zA-Z0-9_-]+)?[ \t]*\r?\n([\s\S]+?)\r?\n```$/i)?.[1]?.trim() ?? text;
+}
+
+function parseTranslatedJsonArray(raw) {
+  const trimmed = String(raw || '').trim();
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return parsed;
+  } catch { /* try bracket slice fallback */ }
+  const firstBracket = trimmed.indexOf('[');
+  const lastBracket = trimmed.lastIndexOf(']');
+  if (firstBracket !== -1 && lastBracket > firstBracket) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(firstBracket, lastBracket + 1));
+      if (Array.isArray(parsed)) return parsed;
+    } catch { /* return null */ }
+  }
+  return null;
+}
+
+function validateProtectedSegment(rawSegment, facts) {
+  if (typeof rawSegment !== 'string' || !rawSegment.trim()) {
+    return { ok: false, reason: 'empty' };
+  }
+  const normalized = rawSegment.replace(/⟦\s*M(\d+)\s*⟧/g, '⟦M$1⟧');
+  const matches = normalized.match(/⟦M\d+⟧/g) || [];
+  const matchSet = new Set(matches);
+  const anchorMustStayFirst = facts[0]?.fact?.startsWith('【统计快照 · ') && !normalized.trimStart().startsWith(facts[0].token);
+  if (
+    anchorMustStayFirst ||
+    matches.length !== facts.length ||
+    matchSet.size !== facts.length ||
+    facts.some(({ token }) => !matchSet.has(token))
+  ) {
+    return { ok: false, reason: 'placeholder_mismatch' };
+  }
+  return { ok: true, normalized };
 }
 
 async function translateProtectedFragments(provider, source, options) {
   const fragments = [];
   const pending = [];
-  const visit = node => {
-    if (node.type === 'codeBlock' || node.marks?.some(mark => mark.type === 'code')) return node;
-    if (node.type !== 'text') return node.content ? { ...node, content: node.content.map(visit) } : node;
-    const facts = [];
-    const masked = node.text.replace(protectedText, fact => {
-      const token = `⟦M${facts.length}⟧`;
-      facts.push({ token, fact });
-      return token;
-    });
-    if (!/\p{L}/u.test(masked.replace(/⟦M\d+⟧/g, ''))) return node;
-    const copy = { ...node };
-    fragments.push(masked);
-    pending.push({ copy, facts });
-    return copy;
+  const visit = (node, parentType = '') => {
+    if (node.type === 'codeBlock') return node;
+    if (node.type === 'heading' || node.type === 'paragraph') {
+      if (!Array.isArray(node.content) || !node.content.length) return node;
+      const inlineMd = inlineNodeToMarkdown(node);
+      if (!inlineMd.trim()) return node;
+      const facts = [];
+      const masked = inlineMd.replace(protectedText, fact => {
+        const token = `⟦M${facts.length}⟧`;
+        facts.push({ token, fact });
+        return token;
+      });
+      if (!/\p{L}/u.test(masked.replace(/⟦M\d+⟧|\*+/g, ''))) return node;
+      const copy = { ...node, content: [...node.content] };
+      fragments.push(masked);
+      pending.push({ copy, facts, blockType: node.type, parentType, originalInlineMd: inlineMd });
+      return copy;
+    }
+    return node.content ? { ...node, content: node.content.map(child => visit(child, node.type)) } : node;
   };
   const content = visit(source);
   if (!fragments.length) return content;
-  const response = await callModelForTranslation(provider, { ...options, markdown: JSON.stringify(fragments), structured: true });
-  let translated;
-  try { translated = JSON.parse(response); } catch { }
-  if (!Array.isArray(translated) || translated.length !== fragments.length) throw new Error('模型未完整返回逐段译文。');
-  for (const [i, { copy, facts }] of pending.entries()) {
-    const segment = translated[i];
-    if (typeof segment !== 'string' || !segment.trim()) throw new Error('模型漏译了一个文本片段。');
-    const matches = segment.match(/⟦M\d+⟧/g) || [];
-    if (matches.length !== facts.length || facts.some(({ token }, j) => matches[j] !== token)) {
-      throw new Error('逐段译文改变了引文或统计占位符。');
+
+  const BATCH_SIZE = 16;
+  const batches = [];
+  for (let start = 0; start < fragments.length; start += BATCH_SIZE) {
+    batches.push(fragments.slice(start, start + BATCH_SIZE));
+  }
+  const batchOutputs = new Array(batches.length);
+  const CONCURRENCY = 2;
+  for (let w = 0; w < batches.length; w += CONCURRENCY) {
+    const slice = batches.slice(w, w + CONCURRENCY);
+    const resolved = await Promise.all(slice.map(async batch => {
+      const response = await callModelForTranslation(provider, {
+        ...options,
+        markdown: JSON.stringify(batch),
+        structured: true
+      });
+      const parsedBatch = parseTranslatedJsonArray(response);
+      if (!Array.isArray(parsedBatch) || parsedBatch.length !== batch.length) {
+        throw new Error('模型未完整返回逐段译文。');
+      }
+      return parsedBatch;
+    }));
+    resolved.forEach((arr, offset) => { batchOutputs[w + offset] = arr; });
+  }
+  const translatedAll = batchOutputs.flat();
+
+  for (const [i, item] of pending.entries()) {
+    const { copy, facts, blockType, parentType, originalInlineMd } = item;
+    let check = validateProtectedSegment(translatedAll[i], facts);
+    if (!check.ok && facts.length > 0) {
+      // Single targeted block retry if a complex paragraph dropped or duplicated a placeholder
+      const requiredList = facts.map(f => f.token).join(', ');
+      const retryResp = await callModelForTranslation(provider, {
+        ...options,
+        markdown: JSON.stringify([fragments[i]]),
+        structured: true,
+        extraInstruction: `CRITICAL: Your output JSON array of length 1 MUST include every one of these placeholders exactly once: ${requiredList}.`
+      });
+      const retryArr = parseTranslatedJsonArray(retryResp);
+      if (Array.isArray(retryArr) && retryArr.length === 1) {
+        check = validateProtectedSegment(retryArr[0], facts);
+      }
     }
-    const prefix = copy.text.match(/^\s*/)[0];
-    const suffix = copy.text.match(/\s*$/)[0];
-    copy.text = prefix + facts.reduce((value, { token, fact }) => value.replace(token, () => fact), segment.trim()) + suffix;
+    if (!check.ok) {
+      throw new Error(check.reason === 'empty' ? '模型漏译了一个文本片段。' : '逐段译文改变了引文或统计占位符。');
+    }
+    let cleaned = check.normalized.trim();
+    if (blockType === 'heading') {
+      cleaned = cleaned.replace(/^#{1,6}\s+/, '');
+    } else if (parentType === 'listItem' && !/^[-*+]\s+|^\d+[.)]\s+/.test(originalInlineMd)) {
+      cleaned = cleaned.replace(/^(?:[-*+]|\d+[.)])\s+/, '');
+    }
+    if (parentType === 'tableCell' || parentType === 'tableHeader') {
+      cleaned = cleaned.replace(/\r?\n+/g, ' ');
+    }
+    const restoredMd = facts.reduce((value, { token, fact }) => value.replace(token, () => fact), cleaned);
+    const parsedNodes = parseInlineMarks(restoredMd);
+    copy.content = parsedNodes.length ? parsedNodes : [{ type: 'text', text: restoredMd }];
   }
   return content;
 }
 
+function singleBlockMarkdown(blockNode) {
+  return tiptapDocToMarkdown({ type: 'doc', content: [blockNode] }).trim();
+}
+
+function computeBlockCacheKey(blockMd, from, to, style) {
+  return createHash('sha256')
+    .update(`${from}->${to}:${style || 'nature'}\n${blockMd}`)
+    .digest('hex')
+    .slice(0, 28);
+}
+
+function blockCacheFilePath(docId) {
+  const safeId = String(docId || '').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return path.join(blobDir, `${safeId}.bi-cache.json`);
+}
+
+function loadDocBlockCache(docId) {
+  try {
+    const fp = blockCacheFilePath(docId);
+    if (!existsSync(fp)) return {};
+    const parsed = JSON.parse(readFileSync(fp, 'utf8'));
+    return parsed && typeof parsed.entries === 'object' && !Array.isArray(parsed.entries) ? { ...parsed.entries } : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDocBlockCache(docId, entries) {
+  try {
+    mkdirSync(blobDir, { recursive: true });
+    const pairs = Object.entries(entries || {});
+    const capped = Object.fromEntries(pairs.slice(-500));
+    writeFileSync(blockCacheFilePath(docId), JSON.stringify({ entries: capped }), 'utf8');
+  } catch { /* non-fatal cache write */ }
+}
+
+function recordAlignedBlocksToCache(docId, srcAst, tgtAst, from, to, style) {
+  const srcBlocks = srcAst?.content || [];
+  const tgtBlocks = tgtAst?.content || [];
+  if (!srcBlocks.length || srcBlocks.length !== tgtBlocks.length) return;
+  const cache = loadDocBlockCache(docId);
+  let changed = false;
+  for (let i = 0; i < srcBlocks.length; i++) {
+    if (JSON.stringify(structuralAnchorSnapshot(srcBlocks[i])) !== JSON.stringify(structuralAnchorSnapshot(tgtBlocks[i]))) {
+      continue;
+    }
+    const srcMd = singleBlockMarkdown(srcBlocks[i]);
+    const tgtMd = singleBlockMarkdown(tgtBlocks[i]);
+    if (!srcMd || !tgtMd) continue;
+    const key = computeBlockCacheKey(srcMd, from, to, style);
+    if (cache[key] !== tgtMd) {
+      cache[key] = tgtMd;
+      changed = true;
+    }
+  }
+  if (changed) saveDocBlockCache(docId, cache);
+}
+
+function isPassthroughBlockNode(blockNode) {
+  if (!blockNode || blockNode.type === 'codeBlock' || blockNode.type === 'horizontalRule') return true;
+  const md = singleBlockMarkdown(blockNode);
+  if (!md) return true;
+  const stripped = md.replace(protectedText, '').replace(/[*_`#>|\-\s]+/g, '');
+  return !/\p{L}/u.test(stripped);
+}
+
+async function translateRealtimeIncremental({
+  projectId,
+  docId,
+  provider,
+  original,
+  existingTargetMd,
+  hasTrustedExistingSync,
+  needsSync,
+  from,
+  to,
+  journalStyle,
+  direction,
+  signal
+}) {
+  const srcBlocks = original.content || [];
+  const totalBlocks = srcBlocks.length;
+  const cacheExisted = Boolean(docId && existsSync(blockCacheFilePath(docId)));
+  const cache = loadDocBlockCache(docId);
+  const existingTargetAst = typeof existingTargetMd === 'string' && existingTargetMd.trim()
+    ? markdownToTiptapDoc(existingTargetMd)
+    : null;
+  const hasAlignedExisting = Boolean(
+    hasTrustedExistingSync &&
+    existingTargetAst?.content?.length === totalBlocks &&
+    existingTargetAst.content.every((b, idx) =>
+      JSON.stringify(structuralAnchorSnapshot(b)) === JSON.stringify(structuralAnchorSnapshot(srcBlocks[idx]))
+    )
+  );
+
+  // Auto-bootstrap cache only from pristine unedited legacy synced documents that have no cache file yet
+  if (hasAlignedExisting && !cacheExisted && !needsSync) {
+    for (let i = 0; i < totalBlocks; i++) {
+      const sMd = singleBlockMarkdown(srcBlocks[i]);
+      const tMd = singleBlockMarkdown(existingTargetAst.content[i]);
+      if (sMd && tMd) {
+        const k = computeBlockCacheKey(sMd, from, to, journalStyle);
+        cache[k] ??= tMd;
+      }
+    }
+  }
+
+  const resolvedNodes = new Array(totalBlocks).fill(null);
+  const srcBlockMds = new Array(totalBlocks);
+  const dirtyIndices = [];
+  let cachedBlocks = 0;
+
+  for (let i = 0; i < totalBlocks; i++) {
+    const srcNode = srcBlocks[i];
+    const srcMd = singleBlockMarkdown(srcNode);
+    srcBlockMds[i] = srcMd;
+    if (isPassthroughBlockNode(srcNode)) {
+      resolvedNodes[i] = srcNode;
+      cachedBlocks++;
+      continue;
+    }
+    const key = computeBlockCacheKey(srcMd, from, to, journalStyle);
+    const hitMd = cache[key];
+    if (typeof hitMd === 'string' && hitMd.trim()) {
+      const hitAst = markdownToTiptapDoc(hitMd);
+      if (
+        hitAst.content?.length === 1 &&
+        JSON.stringify(structuralAnchorSnapshot(hitAst.content[0])) === JSON.stringify(structuralAnchorSnapshot(srcNode))
+      ) {
+        resolvedNodes[i] = hitAst.content[0];
+        cachedBlocks++;
+        continue;
+      }
+    }
+    dirtyIndices.push(i);
+  }
+
+  if (!dirtyIndices.length) {
+    saveDocBlockCache(docId, cache);
+    return {
+      translatedAst: { type: 'doc', content: resolvedNodes },
+      cachedBlocks,
+      translatedBlocks: 0,
+      totalBlocks
+    };
+  }
+
+  // Build chunks: small 1–2 block head chunk for fast 2–3s first paint, then 3-block chunks in parallel pool
+  const chunks = [];
+  if (dirtyIndices.length <= 3) {
+    chunks.push(dirtyIndices);
+  } else {
+    chunks.push(dirtyIndices.slice(0, 2));
+    for (let pos = 2; pos < dirtyIndices.length; pos += 3) {
+      chunks.push(dirtyIndices.slice(pos, pos + 3));
+    }
+  }
+
+  let completedBlocks = cachedBlocks;
+  const emitProgress = () => {
+    let previewNodes;
+    if (hasAlignedExisting) {
+      previewNodes = resolvedNodes.map((n, idx) => n || existingTargetAst.content[idx]);
+    } else {
+      previewNodes = [];
+      for (let idx = 0; idx < totalBlocks; idx++) {
+        if (!resolvedNodes[idx]) break;
+        previewNodes.push(resolvedNodes[idx]);
+      }
+    }
+    const partialMarkdown = previewNodes.length
+      ? tiptapDocToMarkdown({ type: 'doc', content: previewNodes })
+      : '';
+    events.emit('bilingual_stream', {
+      projectId,
+      docId,
+      direction,
+      partialMarkdown,
+      completedBlocks,
+      totalBlocks,
+      cachedBlocks,
+      dirtyBlocks: dirtyIndices.length
+    });
+  };
+
+  if (cachedBlocks > 0 && dirtyIndices.length > 1) {
+    emitProgress();
+  }
+
+  const WORKER_CONCURRENCY = 3;
+  let nextChunkCursor = 0;
+  const runWorker = async () => {
+    while (nextChunkCursor < chunks.length) {
+      signal?.throwIfAborted();
+      const chunkIdx = nextChunkCursor++;
+      const blockIdxs = chunks[chunkIdx];
+      const subDoc = { type: 'doc', content: blockIdxs.map(i => srcBlocks[i]) };
+      const translatedSub = await translateProtectedFragments(provider, subDoc, {
+        sourceLang: from,
+        targetLang: to,
+        journalStyle,
+        signal
+      });
+      signal?.throwIfAborted();
+      for (let offset = 0; offset < blockIdxs.length; offset++) {
+        const origIdx = blockIdxs[offset];
+        const outNode = translatedSub.content[offset];
+        resolvedNodes[origIdx] = outNode;
+        const outMd = singleBlockMarkdown(outNode);
+        if (srcBlockMds[origIdx] && outMd) {
+          cache[computeBlockCacheKey(srcBlockMds[origIdx], from, to, journalStyle)] = outMd;
+        }
+      }
+      completedBlocks += blockIdxs.length;
+      emitProgress();
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(WORKER_CONCURRENCY, chunks.length) }, () => runWorker())
+  );
+
+  saveDocBlockCache(docId, cache);
+  return {
+    translatedAst: { type: 'doc', content: resolvedNodes },
+    cachedBlocks,
+    translatedBlocks: dirtyIndices.length,
+    totalBlocks
+  };
+}
+
+export function resolveTranslationProvider() {
+  const dedicated = get('settings', 'translation_provider');
+  if (dedicated?.enabled && isProviderConfigured(dedicated)) {
+    return dedicated;
+  }
+  return get('settings', 'provider');
+}
+
 export async function bilingualSyncDocument(projectId, docId, {
   sourceMarkdown,
+  secondaryMarkdown,
   sourceLang,
   targetLang,
+  primaryLang,
+  secondaryLang,
+  primaryLangPref,
+  secondaryLangPref,
   journalStyle,
   direction = 'source_to_target',
   enabled = true,
+  realtime = false,
+  liveAuto = false,
+  blockScope = null,
   expectedVersion,
   signal
 } = {}, actor = 'human') {
@@ -192,10 +736,250 @@ export async function bilingualSyncDocument(projectId, docId, {
   }
   const prevBi = doc.bilingual || {};
   const policy = projectPolicy(projectId);
+  const currentBodyMd = tiptapDocToMarkdown(upgradeLegacyMarkdownDoc(doc.content));
+
+  // New Primary ⇄ Secondary workflow (v1.0.1+)
+  if (['init_primary_secondary', 'primary_to_secondary', 'secondary_to_primary', 'swap_primary_secondary'].includes(direction)) {
+    const norm = normalizePrimarySecondaryBilingual(doc, policy?.sourceLang || 'zh-CN');
+    const effPrimaryPref = primaryLangPref ?? (primaryLang ? primaryLang : norm.primaryLangPref);
+    const effPrimaryLang = primaryLang || (effPrimaryPref === 'auto'
+      ? detectManuscriptLanguage(currentBodyMd, norm.primaryLang)
+      : effPrimaryPref);
+    const effSecondaryPref = secondaryLangPref ?? (secondaryLang ? secondaryLang : norm.secondaryLangPref);
+    const effSecondaryLang = secondaryLang || (effSecondaryPref === 'auto'
+      ? defaultSecondaryLanguageFor(effPrimaryLang)
+      : effSecondaryPref);
+    const effStyle = journalStyle || norm.journalStyle || 'nature';
+    const curSecMd = secondaryMarkdown !== undefined ? String(secondaryMarkdown) : norm.secondaryMarkdown;
+
+    if (direction === 'init_primary_secondary') {
+      const nextBi = {
+        ...prevBi,
+        mode: 'primary_secondary',
+        enabled: Boolean(enabled),
+        primaryLangPref: effPrimaryPref,
+        secondaryLangPref: effSecondaryPref,
+        primaryLang: effPrimaryLang,
+        secondaryLang: effSecondaryLang,
+        secondaryMarkdown: curSecMd,
+        sourceLang: effSecondaryLang,
+        targetLang: effPrimaryLang,
+        sourceMarkdown: curSecMd,
+        journalStyle: effStyle
+      };
+      const message = '开启主副文稿双语对照视图';
+      const saved = saveDocument(docId, { bilingual: nextBi }, { actor, expectedVersion: doc.version, summary: message });
+      await commitAssetVersion('document', docId, { projectId, actor, message });
+      return saved;
+    }
+
+    if (direction === 'swap_primary_secondary') {
+      if (!curSecMd.trim() && currentBodyMd.trim()) {
+        throw new Error('副文稿尚无内容，请先翻译生成或输入副文稿后再调换主副文稿。');
+      }
+      const nextPrimaryContent = curSecMd.trim()
+        ? markdownToTiptapDoc(curSecMd)
+        : { type: 'doc', content: [{ type: 'paragraph' }] };
+      const nextSecondaryMd = currentBodyMd;
+      const nextPrimaryLang = effSecondaryLang;
+      const nextSecondaryLang = effPrimaryLang;
+      const nextPrimaryPref = (effPrimaryPref === 'auto' && detectManuscriptLanguage(curSecMd, nextPrimaryLang) === nextPrimaryLang)
+        ? 'auto'
+        : nextPrimaryLang;
+      const nextSecondaryPref = (effSecondaryPref === 'auto' && defaultSecondaryLanguageFor(nextPrimaryLang) === nextSecondaryLang)
+        ? 'auto'
+        : nextSecondaryLang;
+      const nextBi = {
+        ...prevBi,
+        mode: 'primary_secondary',
+        enabled: Boolean(enabled),
+        primaryLangPref: nextPrimaryPref,
+        secondaryLangPref: nextSecondaryPref,
+        primaryLang: nextPrimaryLang,
+        secondaryLang: nextSecondaryLang,
+        secondaryMarkdown: nextSecondaryMd,
+        sourceLang: nextSecondaryLang,
+        targetLang: nextPrimaryLang,
+        sourceMarkdown: nextSecondaryMd,
+        journalStyle: effStyle,
+        needsSync: false
+      };
+      const message = `调换主副文稿与语言（${effPrimaryLang} ⇄ ${effSecondaryLang}）`;
+      const saved = saveDocument(docId, { content: nextPrimaryContent, bilingual: nextBi }, {
+        actor,
+        expectedVersion: doc.version,
+        summary: message
+      });
+      await commitAssetVersion('document', docId, { projectId, actor, message });
+      return saved;
+    }
+
+    const isPrimaryToSecondary = direction === 'primary_to_secondary';
+    const from = isPrimaryToSecondary ? effPrimaryLang : effSecondaryLang;
+    const to = isPrimaryToSecondary ? effSecondaryLang : effPrimaryLang;
+    const input = isPrimaryToSecondary ? currentBodyMd : curSecMd;
+    if (typeof input !== 'string' || !input.trim()) {
+      throw new Error(isPrimaryToSecondary ? '主文稿暂无正文，请先输入主文稿内容。' : '副文稿暂无正文，请先输入或由主文稿翻译生成副文稿。');
+    }
+    const provider = resolveTranslationProvider();
+    const sameLanguage = from === to;
+    if (!sameLanguage && !isProviderConfigured(provider)) throw new Error('请先配置翻译使用的模型。');
+    const original = markdownToTiptapDoc(input);
+    const options = { sourceLang: from, targetLang: to, journalStyle: effStyle, blockCount: original.content?.length || 0, signal };
+    const signature = JSON.stringify(translationSnapshot(original));
+    const structuralSignature = JSON.stringify(structuralAnchorSnapshot(original));
+    const isBlockScoped = Boolean(blockScope && typeof blockScope === 'object' && blockScope.sourceBlockIndex !== undefined);
+    let translation;
+    let translatedAst;
+    let blockSyncIndex = -1;
+    if (isBlockScoped) {
+      const srcBlocks = original.content || [];
+      const srcIdx = Number(blockScope.sourceBlockIndex);
+      if (!Number.isInteger(srcIdx) || srcIdx < 0 || srcIdx >= srcBlocks.length) {
+        throw new Error('指定的待同步段落不存在，请刷新后重试。');
+      }
+      blockSyncIndex = srcIdx;
+      const srcNode = srcBlocks[srcIdx];
+      let translatedBlockNode;
+      if (sameLanguage || isPassthroughBlockNode(srcNode)) {
+        translatedBlockNode = srcNode;
+      } else {
+        const subDoc = { type: 'doc', content: [srcNode] };
+        const translatedSub = await translateProtectedFragments(provider, subDoc, {
+          sourceLang: from,
+          targetLang: to,
+          journalStyle: effStyle,
+          signal
+        });
+        translatedBlockNode = translatedSub.content?.[0];
+        if (
+          !translatedBlockNode ||
+          JSON.stringify(structuralAnchorSnapshot(translatedBlockNode)) !== JSON.stringify(structuralAnchorSnapshot(srcNode))
+        ) {
+          throw new Error('译文改变了段落结构、引文或统计数值，请重试。');
+        }
+        const cache = loadDocBlockCache(docId);
+        const sMd = singleBlockMarkdown(srcNode);
+        const tMd = singleBlockMarkdown(translatedBlockNode);
+        if (sMd && tMd) {
+          cache[computeBlockCacheKey(sMd, from, to, effStyle)] = tMd;
+          saveDocBlockCache(docId, cache);
+        }
+      }
+      const existingTargetMd = isPrimaryToSecondary ? curSecMd : currentBodyMd;
+      const existingTargetAst = typeof existingTargetMd === 'string' && existingTargetMd.trim()
+        ? markdownToTiptapDoc(existingTargetMd)
+        : { type: 'doc', content: [] };
+      const nextTargetNodes = [...(existingTargetAst.content || [])];
+      if (!nextTargetNodes.length) {
+        nextTargetNodes.push(translatedBlockNode);
+      } else if (blockScope.insertTarget) {
+        const insAt = Number.isInteger(blockScope.targetBlockIndex)
+          ? Math.max(0, Math.min(nextTargetNodes.length, Number(blockScope.targetBlockIndex)))
+          : Math.min(nextTargetNodes.length, srcIdx);
+        nextTargetNodes.splice(insAt, 0, translatedBlockNode);
+      } else {
+        const tgtIdx = Number.isInteger(blockScope.targetBlockIndex)
+          ? Math.max(0, Math.min(nextTargetNodes.length - 1, Number(blockScope.targetBlockIndex)))
+          : Math.min(nextTargetNodes.length - 1, srcIdx);
+        nextTargetNodes[tgtIdx] = translatedBlockNode;
+      }
+      translatedAst = { type: 'doc', content: nextTargetNodes };
+      translation = tiptapDocToMarkdown(translatedAst);
+    } else if (sameLanguage) {
+      translation = input;
+      translatedAst = original;
+    } else if (realtime) {
+      const existingTargetMd = isPrimaryToSecondary ? curSecMd : currentBodyMd;
+      const rtOut = await translateRealtimeIncremental({
+        projectId,
+        docId,
+        provider,
+        original,
+        existingTargetMd,
+        hasTrustedExistingSync: Boolean(norm.lastSyncedAt),
+        needsSync: Boolean(prevBi.needsSync),
+        from,
+        to,
+        journalStyle: effStyle,
+        direction,
+        signal
+      });
+      translatedAst = rtOut.translatedAst;
+      if (JSON.stringify(structuralAnchorSnapshot(translatedAst)) !== structuralSignature) {
+        throw new Error('译文改变了段落结构、引文或统计数值，请重试。');
+      }
+      translation = tiptapDocToMarkdown(translatedAst);
+    } else {
+      translation = await callModelForTranslation(provider, { ...options, markdown: input });
+      translatedAst = markdownToTiptapDoc(translation);
+      let verifiedViaProtectedFallback = false;
+      if (JSON.stringify(translationSnapshot(translatedAst)) !== signature) {
+        try {
+          translatedAst = await translateProtectedFragments(provider, original, options);
+          translation = tiptapDocToMarkdown(translatedAst);
+          verifiedViaProtectedFallback = true;
+        } catch {
+          signal?.throwIfAborted();
+          throw new Error('译文改变了段落结构、引文或统计数值，请重试。');
+        }
+      }
+      if (verifiedViaProtectedFallback
+        ? JSON.stringify(structuralAnchorSnapshot(translatedAst)) !== structuralSignature
+        : JSON.stringify(translationSnapshot(translatedAst)) !== signature) {
+        throw new Error('译文改变了段落结构、引文或统计数值，请重试。');
+      }
+      recordAlignedBlocksToCache(docId, original, translatedAst, from, to, effStyle);
+    }
+
+    const finalSecondaryMd = isPrimaryToSecondary ? translation : curSecMd;
+    const nextBi = {
+      ...prevBi,
+      mode: 'primary_secondary',
+      enabled: Boolean(enabled),
+      primaryLangPref: effPrimaryPref,
+      secondaryLangPref: effSecondaryPref,
+      primaryLang: effPrimaryLang,
+      secondaryLang: effSecondaryLang,
+      secondaryMarkdown: finalSecondaryMd,
+      sourceLang: effSecondaryLang,
+      targetLang: effPrimaryLang,
+      sourceMarkdown: finalSecondaryMd,
+      journalStyle: effStyle,
+      engine: sameLanguage ? 'same-language' : `llm:${provider.model}`,
+      lastSyncedAt: new Date().toISOString(),
+      needsSync: false
+    };
+    const message = isBlockScoped
+      ? (isPrimaryToSecondary
+          ? `单段同步更新副文稿第 ${blockSyncIndex + 1} 段（${from} → ${to}）`
+          : `单段同步更新主文稿第 ${blockSyncIndex + 1} 段（${from} → ${to}）`)
+      : (isPrimaryToSecondary
+          ? `由主文稿翻译生成副文稿（${from} → ${to}）`
+          : `由副文稿同步更新主文稿（${from} → ${to}）`);
+    signal?.throwIfAborted();
+    const targetDocForSave = ((liveAuto || isBlockScoped) && isPrimaryToSecondary) ? owned('document', docId, projectId) : doc;
+    const saved = saveDocument(docId, {
+      bilingual: nextBi,
+      ...(!isPrimaryToSecondary && { content: translatedAst })
+    }, {
+      actor,
+      expectedVersion: targetDocForSave.version,
+      summary: message
+    });
+    await commitAssetVersion('document', docId, {
+      projectId,
+      actor,
+      message,
+      coalesceWindowMs: (liveAuto || isBlockScoped) ? 45000 : 0
+    });
+    return saved;
+  }
+
+  // Legacy source_to_target / target_to_source / init_from_body contract preserved for compatibility
   sourceLang ??= prevBi.sourceLang || policy?.sourceLang || 'zh-CN';
   targetLang ??= prevBi.targetLang || policy?.targetLang || 'en-US';
   journalStyle ??= prevBi.journalStyle || 'nature';
-  const currentBodyMd = tiptapDocToMarkdown(upgradeLegacyMarkdownDoc(doc.content));
   const bilingual = { ...prevBi, enabled: Boolean(enabled), sourceLang, targetLang, journalStyle };
   if (direction === 'init_from_body') {
     bilingual.sourceMarkdown = prevBi.sourceMarkdown ?? currentBodyMd;
@@ -211,24 +995,29 @@ export async function bilingualSyncDocument(projectId, docId, {
   const to = reverse ? sourceLang : targetLang;
   const input = reverse ? currentBodyMd : (sourceMarkdown ?? prevBi.sourceMarkdown ?? currentBodyMd);
   if (typeof input !== 'string' || !input.trim()) throw new Error('请先输入需要翻译的正文。');
-  const provider = get('settings', 'provider');
+  const provider = resolveTranslationProvider();
   const sameLanguage = from === to;
   if (!sameLanguage && !isProviderConfigured(provider)) throw new Error('请先配置翻译使用的模型。');
-  const options = { sourceLang: from, targetLang: to, journalStyle, signal };
   const original = markdownToTiptapDoc(input);
+  const options = { sourceLang: from, targetLang: to, journalStyle, blockCount: original.content?.length || 0, signal };
   const signature = JSON.stringify(translationSnapshot(original));
+  const structuralSignature = JSON.stringify(structuralAnchorSnapshot(original));
   let translation = sameLanguage ? input : await callModelForTranslation(provider, { ...options, markdown: input });
   let content = sameLanguage ? original : markdownToTiptapDoc(translation);
+  let verifiedViaProtectedFallback = false;
   if (JSON.stringify(translationSnapshot(content)) !== signature) {
     try {
       content = await translateProtectedFragments(provider, original, options);
       translation = tiptapDocToMarkdown(content);
+      verifiedViaProtectedFallback = true;
     } catch {
       signal?.throwIfAborted();
       throw new Error('译文改变了段落结构、引文或统计数值，请重试。');
     }
   }
-  if (JSON.stringify(translationSnapshot(content)) !== signature) {
+  if (verifiedViaProtectedFallback
+    ? JSON.stringify(structuralAnchorSnapshot(content)) !== structuralSignature
+    : JSON.stringify(translationSnapshot(content)) !== signature) {
     throw new Error('译文改变了段落结构、引文或统计数值，请重试。');
   }
   bilingual.sourceMarkdown = reverse ? translation : input;
@@ -244,11 +1033,37 @@ export async function bilingualSyncDocument(projectId, docId, {
   return saved;
 }
 
-export function exportManuscriptMarkdown(docId) {
+function resolveDocumentExportVariant(d, variant = 'primary') {
+  if (variant !== 'secondary') {
+    const norm = normalizePrimarySecondaryBilingual(d);
+    return {
+      variant: 'primary',
+      content: d.content,
+      lang: norm.primaryLang || 'zh-CN',
+      filenameBase: d.title.replace(/\.(docx|pptx|html|htm|txt|md)$/i, '')
+    };
+  }
+  const norm = normalizePrimarySecondaryBilingual(d);
+  const secMd = String(norm.secondaryMarkdown || '').trim();
+  if (!secMd) {
+    throw new Error('副文稿暂无正文内容，请先翻译生成或输入副文稿后再导出。');
+  }
+  const shortLang = String(norm.secondaryLang || 'companion').split('-')[0].toLowerCase();
+  const cleanTitle = d.title.replace(/\.(docx|pptx|html|htm|txt|md)$/i, '');
+  return {
+    variant: 'secondary',
+    content: markdownToTiptapDoc(secMd),
+    lang: norm.secondaryLang || 'zh-CN',
+    filenameBase: `${cleanTitle}_${shortLang}`
+  };
+}
+
+export function exportManuscriptMarkdown(docId, options = {}) {
   const d = get('document', docId);
   if (!d) throw new Error('文稿不存在。');
   const projId = owner(d);
-  const bodyMd = tiptapDocToMarkdown(upgradeLegacyMarkdownDoc(d.content));
+  const rawContent = options.contentOverride || d.content;
+  const bodyMd = tiptapDocToMarkdown(upgradeLegacyMarkdownDoc(rawContent));
   const parts = [`# ${d.title}`, '', bodyMd];
 
   const linked = analyses(projId);
@@ -281,8 +1096,8 @@ export function exportManuscriptMarkdown(docId) {
   return parts.join('\n') + '\n';
 }
 
-export function exportManuscriptText(docId) {
-  return exportManuscriptMarkdown(docId)
+export function exportManuscriptText(docId, options = {}) {
+  return exportManuscriptMarkdown(docId, options)
     .replace(/^#{1,3}\s+/gm, '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1');
@@ -319,12 +1134,12 @@ function renderNodeHtml(node) {
   }
 }
 
-export function exportManuscriptHtml(docId) {
+export function exportManuscriptHtml(docId, options = {}) {
   const d = get('document', docId);
   if (!d) throw new Error('文稿不存在。');
   const projId = owner(d);
   const project = get('project', projId);
-  const normalized = upgradeLegacyMarkdownDoc(d.content);
+  const normalized = upgradeLegacyMarkdownDoc(options.contentOverride || d.content);
   const bodyHtml = renderNodeHtml(normalized);
 
   const linked = analyses(projId);
@@ -366,7 +1181,7 @@ export function exportManuscriptHtml(docId) {
     : '';
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(d.bilingual?.targetLang || 'zh-CN')}">
+<html lang="${escapeHtml(options.langOverride || d.bilingual?.primaryLang || d.bilingual?.targetLang || 'zh-CN')}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -437,18 +1252,21 @@ export async function exportManuscriptByFormat(docId, format = 'docx', options =
     ? { freshnessWarnings: freshnessCheck.warnings }
     : {};
 
+  const resolved = resolveDocumentExportVariant(d, options.variant || 'primary');
+  const variantOpts = { ...options, contentOverride: resolved.content, langOverride: resolved.lang };
   const cleanFmt = String(format || 'docx').toLowerCase();
   if (cleanFmt === 'docx') {
     const buffer = await exportDocx(docId, {
+      contentOverride: resolved.content,
       skipFreshnessCheck: true,
       _freshnessOverrideReason: overrideReason
     });
-    return { buffer, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: 'docx', ...warnExtra };
+    return { buffer, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ext: 'docx', filenameBase: resolved.filenameBase, variant: resolved.variant, ...warnExtra };
   }
-  if (cleanFmt === 'pptx') return { buffer: await exportManuscriptPptx(docId, options), mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ext: 'pptx', ...warnExtra };
-  if (cleanFmt === 'html') return { buffer: Buffer.from(exportManuscriptHtml(docId), 'utf8'), mime: 'text/html; charset=utf-8', ext: 'html', ...warnExtra };
-  if (cleanFmt === 'md') return { buffer: Buffer.from(exportManuscriptMarkdown(docId), 'utf8'), mime: 'text/markdown; charset=utf-8', ext: 'md', ...warnExtra };
-  if (cleanFmt === 'txt') return { buffer: Buffer.from(exportManuscriptText(docId), 'utf8'), mime: 'text/plain; charset=utf-8', ext: 'txt', ...warnExtra };
+  if (cleanFmt === 'pptx') return { buffer: await exportManuscriptPptx(docId, variantOpts), mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ext: 'pptx', filenameBase: resolved.filenameBase, variant: resolved.variant, ...warnExtra };
+  if (cleanFmt === 'html') return { buffer: Buffer.from(exportManuscriptHtml(docId, variantOpts), 'utf8'), mime: 'text/html; charset=utf-8', ext: 'html', filenameBase: resolved.filenameBase, variant: resolved.variant, ...warnExtra };
+  if (cleanFmt === 'md') return { buffer: Buffer.from(exportManuscriptMarkdown(docId, variantOpts), 'utf8'), mime: 'text/markdown; charset=utf-8', ext: 'md', filenameBase: resolved.filenameBase, variant: resolved.variant, ...warnExtra };
+  if (cleanFmt === 'txt') return { buffer: Buffer.from(exportManuscriptText(docId, variantOpts), 'utf8'), mime: 'text/plain; charset=utf-8', ext: 'txt', filenameBase: resolved.filenameBase, variant: resolved.variant, ...warnExtra };
   throw new Error(`不支持的文稿导出格式：${format}`);
 }
 
@@ -456,6 +1274,7 @@ export async function saveManuscriptAsProjectFile(projectId, docId, format = 'ht
   projectOf(projectId);
   const doc = owned('document', docId, projectId);
   const cleanFmt = String(format || 'html').toLowerCase();
+  const resolved = resolveDocumentExportVariant(doc, options.variant || 'primary');
   const freshnessCheck = await enforceDeliveryFreshness(projectId, { documentId: docId }, {
     allowStale: Boolean(options.allowStale),
     staleReason: options.staleReason || '',
@@ -463,46 +1282,58 @@ export async function saveManuscriptAsProjectFile(projectId, docId, format = 'ht
     action: `save_asset_${cleanFmt}`
   });
   const resolvedFolder = folderSlot(projectId, 'document', folderId ?? doc.folderId ?? null);
-  const fileId = randomUUID();
+  const existingTarget = options.overwriteFileId ? owned('document_file', options.overwriteFileId, projectId) : null;
+  if (existingTarget && existingTarget.format !== (cleanFmt === 'htm' ? 'html' : cleanFmt)) {
+    throw new Error(`覆盖目标文件格式（${existingTarget.format}）与导出格式（${cleanFmt}）不一致。`);
+  }
+  const fileId = existingTarget ? existingTarget.id : randomUUID();
   mkdirSync(blobDir, { recursive: true });
   const warnExtra = freshnessCheck.mode === 'warn' && freshnessCheck.warnings?.length
     ? { freshnessWarnings: freshnessCheck.warnings }
     : {};
+  const variantLabel = resolved.variant === 'secondary' ? '副文稿' : '主文稿';
 
   if (cleanFmt === 'pptx') {
-    const spec = buildSmartDeckSpecFromDocument(docId, { theme: options.theme || 'nature_emerald' });
+    const spec = buildSmartDeckSpecFromDocument(docId, {
+      theme: options.theme || existingTarget?.deckTheme || 'nature_emerald',
+      contentOverride: resolved.content,
+      titleOverride: resolved.filenameBase
+    });
     const buffer = await renderDeckSpecToBuffer(spec, projectId);
-    const safeTitle = `${doc.title.replace(/\.(docx|pptx|html|htm|txt|md)$/i, '')}.pptx`;
+    const safeTitle = existingTarget?.title || `${resolved.filenameBase}.pptx`;
     writeFileSync(path.join(blobDir, fileId), buffer);
     put('pptx_deck_spec', fileId, spec, { actor, summary: `保存 PPTX 结构规范：${safeTitle}`, projectId });
     const saved = put('document_file', fileId, {
+      ...(existingTarget || {}),
       projectId,
-      folderId: resolvedFolder,
+      folderId: existingTarget ? existingTarget.folderId : resolvedFolder,
       title: safeTitle,
       format: 'pptx',
       size: buffer.length,
       sourceDocumentId: doc.id,
       deckTheme: spec.theme,
       canRestylePptx: true
-    }, { actor, summary: `由研究文稿派生保存 PPTX 幻灯片：${safeTitle}`, projectId });
+    }, { actor, summary: `由${variantLabel}派生保存 PPTX 幻灯片：${safeTitle}`, projectId });
     return { ...saved, ...warnExtra };
   }
 
   const { buffer, ext } = await exportManuscriptByFormat(docId, cleanFmt, {
     ...options,
+    variant: resolved.variant,
     skipFreshnessCheck: true,
     _freshnessOverrideReason: freshnessCheck.overridden ? freshnessCheck.staleReason : ''
   });
-  const safeTitle = `${doc.title.replace(/\.(docx|pptx|html|htm|txt|md)$/i, '')}.${ext}`;
+  const safeTitle = existingTarget?.title || `${resolved.filenameBase}.${ext}`;
   writeFileSync(path.join(blobDir, fileId), buffer);
   const saved = put('document_file', fileId, {
+    ...(existingTarget || {}),
     projectId,
-    folderId: resolvedFolder,
+    folderId: existingTarget ? existingTarget.folderId : resolvedFolder,
     title: safeTitle,
     format: ext,
     size: buffer.length,
     sourceDocumentId: doc.id
-  }, { actor, summary: `由研究文稿派生保存 ${ext.toUpperCase()} 文件：${safeTitle}`, projectId });
+  }, { actor, summary: `由${variantLabel}派生保存 ${ext.toUpperCase()} 文件：${safeTitle}`, projectId });
   return { ...saved, ...warnExtra };
 }
 
@@ -703,6 +1534,837 @@ export function updateTextOrHtmlAssetFile(projectId, fileId, textContent, actor 
   }, { actor, summary: `更新 ${file.format.toUpperCase()} 源码文件：${file.title}`, projectId });
 }
 
+function decodeXmlEntities(str) {
+  return String(str ?? '')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const cp = Number(dec);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function encodeXmlEntities(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function findXmlBlocks(xml, targetLocalNames, skipLocalNames = new Set()) {
+  const blocks = [];
+  const tagRx = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<\/?([A-Za-z_][\w.-]*)(?::([A-Za-z_][\w.-]*))?(\s[^<>]*?)?(\/?)>/g;
+  let capturing = null;
+  let skipName = null;
+  let skipDepth = 0;
+  let m;
+
+  while ((m = tagRx.exec(xml)) !== null) {
+    const raw = m[0];
+    if (raw.startsWith('<!--') || raw.startsWith('<?') || raw.startsWith('<![CDATA[')) continue;
+    const isClose = raw.startsWith('</');
+    const isSelfClose = !isClose && m[4] === '/';
+    const localName = m[2] || m[1];
+
+    if (skipDepth > 0) {
+      if (localName === skipName) {
+        if (isClose) skipDepth--;
+        else if (!isSelfClose) skipDepth++;
+        if (skipDepth === 0) skipName = null;
+      }
+      continue;
+    }
+
+    if (capturing) {
+      if (localName === capturing.localName) {
+        if (isClose) {
+          capturing.depth--;
+          if (capturing.depth === 0) {
+            blocks.push({
+              localName: capturing.localName,
+              attrs: capturing.attrs,
+              outerXml: xml.slice(capturing.startIdx, m.index + raw.length),
+              innerXml: xml.slice(capturing.innerStartIdx, m.index)
+            });
+            capturing = null;
+          }
+        } else if (!isSelfClose) {
+          capturing.depth++;
+        }
+      }
+      continue;
+    }
+
+    if (isClose) continue;
+    if (skipLocalNames.has(localName)) {
+      if (!isSelfClose) {
+        skipName = localName;
+        skipDepth = 1;
+      }
+      continue;
+    }
+    if (targetLocalNames.has(localName)) {
+      if (isSelfClose) {
+        blocks.push({ localName, attrs: m[3] || '', outerXml: raw, innerXml: '' });
+      } else {
+        capturing = {
+          localName,
+          attrs: m[3] || '',
+          startIdx: m.index,
+          innerStartIdx: m.index + raw.length,
+          depth: 1
+        };
+      }
+    }
+  }
+  return blocks;
+}
+
+function parseDocxStylesMap(stylesXml) {
+  const styles = new Map();
+  if (!stylesXml) return styles;
+  for (const b of findXmlBlocks(stylesXml, new Set(['style']))) {
+    const idMatch = b.attrs.match(/\b(?:\w+:)?styleId="([^"]+)"/);
+    if (!idMatch) continue;
+    const styleId = decodeXmlEntities(idMatch[1]);
+    const nameMatch = b.innerXml.match(/<(?:\w+:)?name\b[^>]*\b(?:\w+:)?val="([^"]+)"/);
+    const basedOnMatch = b.innerXml.match(/<(?:\w+:)?basedOn\b[^>]*\b(?:\w+:)?val="([^"]+)"/);
+    const outlineMatch = b.innerXml.match(/<(?:\w+:)?outlineLvl\b[^>]*\b(?:\w+:)?val="(\d+)"/);
+    styles.set(styleId, {
+      id: styleId,
+      name: nameMatch ? decodeXmlEntities(nameMatch[1]) : '',
+      basedOn: basedOnMatch ? decodeXmlEntities(basedOnMatch[1]) : '',
+      outlineLvl: outlineMatch ? Number(outlineMatch[1]) : null
+    });
+  }
+  return styles;
+}
+
+function parseDocxNumberingMap(numberingXml) {
+  const abstractFmt = new Map();
+  const numToKind = new Map();
+  if (!numberingXml) return numToKind;
+  for (const ab of findXmlBlocks(numberingXml, new Set(['abstractNum']))) {
+    const idMatch = ab.attrs.match(/\b(?:\w+:)?abstractNumId="([^"]+)"/);
+    if (!idMatch) continue;
+    const fmtMatch = ab.innerXml.match(/<(?:\w+:)?numFmt\b[^>]*\b(?:\w+:)?val="([^"]+)"/);
+    const fmt = (fmtMatch?.[1] || '').toLowerCase();
+    const isOrdered = /^(?:decimal|upperroman|lowerroman|upperletter|lowerletter|ordinal|cardinaltext|chinese|ideograph)/i.test(fmt);
+    abstractFmt.set(idMatch[1], isOrdered ? 'orderedList' : 'bulletList');
+  }
+  for (const nb of findXmlBlocks(numberingXml, new Set(['num']))) {
+    const numId = nb.attrs.match(/\b(?:\w+:)?numId="([^"]+)"/)?.[1];
+    const absId = nb.innerXml.match(/<(?:\w+:)?abstractNumId\b[^>]*\b(?:\w+:)?val="([^"]+)"/)?.[1];
+    if (numId && absId) {
+      numToKind.set(numId, abstractFmt.get(absId) || 'bulletList');
+    }
+  }
+  return numToKind;
+}
+
+function resolveDocxParagraphStyle(pPrXml, stylesMap) {
+  if (!pPrXml) return { kind: 'paragraph' };
+  const directOutline = pPrXml.match(/<(?:\w+:)?outlineLvl\b[^>]*\b(?:\w+:)?val="(\d+)"/);
+  const styleId = pPrXml.match(/<(?:\w+:)?pStyle\b[^>]*\b(?:\w+:)?val="([^"]+)"/)?.[1];
+  const numId = pPrXml.match(/<(?:\w+:)?numId\b[^>]*\b(?:\w+:)?val="([^"]+)"/)?.[1];
+
+  const classifyName = raw => {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    const hm = s.match(/^(?:heading\s*([1-6])|标题\s*([1-6])|h([1-6]))$/i);
+    if (hm) return { kind: 'heading', level: Math.min(3, Math.max(1, Number(hm[1] || hm[2] || hm[3]))) };
+    if (/^title$|^标题$/i.test(s)) return { kind: 'heading', level: 1 };
+    if (/^subtitle$|^副标题$/i.test(s)) return { kind: 'heading', level: 2 };
+    if (/quote|block\s*text|引用/i.test(s)) return { kind: 'blockquote' };
+    return null;
+  };
+
+  let curId = styleId ? decodeXmlEntities(styleId) : '';
+  const visited = new Set();
+  while (curId && !visited.has(curId)) {
+    visited.add(curId);
+    const byId = classifyName(curId);
+    if (byId) return byId;
+    const info = stylesMap.get(curId);
+    if (!info) break;
+    const byName = classifyName(info.name);
+    if (byName) return byName;
+    if (info.outlineLvl != null && info.outlineLvl >= 0 && info.outlineLvl <= 5) {
+      return { kind: 'heading', level: Math.min(3, info.outlineLvl + 1) };
+    }
+    curId = info.basedOn;
+  }
+
+  if (directOutline) {
+    const lvl = Number(directOutline[1]);
+    if (lvl >= 0 && lvl <= 5) return { kind: 'heading', level: Math.min(3, lvl + 1) };
+  }
+  if (numId && numId !== '0') {
+    return { kind: 'listItem', numId };
+  }
+  return { kind: 'paragraph' };
+}
+
+function hasEnabledXmlToggle(rPrXml, tagLocal) {
+  if (!rPrXml) return false;
+  const rx = new RegExp(`<(?:\\w+:)?${tagLocal}\\b([^>]*?)\\/?>`, 'i');
+  const m = rPrXml.match(rx);
+  if (!m) return false;
+  const val = m[1]?.match(/\b(?:\w+:)?val="([^"]+)"/i)?.[1];
+  if (!val) return true;
+  return !/^(?:false|0|none|off)$/i.test(val);
+}
+
+function extractInlineNodesFromDocxParagraph(pInnerXml) {
+  const inline = [];
+  const pushInline = node => {
+    if (node.type === 'text') {
+      if (!node.text) return;
+      const prev = inline[inline.length - 1];
+      const prevMarks = JSON.stringify(prev?.marks || []);
+      const curMarks = JSON.stringify(node.marks || []);
+      if (prev && prev.type === 'text' && prevMarks === curMarks) {
+        prev.text += node.text;
+        return;
+      }
+    }
+    inline.push(node);
+  };
+
+  const runs = findXmlBlocks(
+    pInnerXml,
+    new Set(['r', 'br', 'cr', 'tab']),
+    new Set(['pPr', 'del', 'Fallback', 'drawing', 'pict', 'proofErr', 'bookmarkStart', 'bookmarkEnd'])
+  );
+
+  for (const item of runs) {
+    if (item.localName === 'br' || item.localName === 'cr') {
+      pushInline({ type: 'hardBreak' });
+      continue;
+    }
+    if (item.localName === 'tab') {
+      pushInline({ type: 'text', text: ' ' });
+      continue;
+    }
+    const rPrBlock = findXmlBlocks(item.innerXml, new Set(['rPr']))[0];
+    const rPrXml = rPrBlock?.innerXml || '';
+    const marks = [];
+    if (hasEnabledXmlToggle(rPrXml, 'b')) marks.push({ type: 'bold' });
+    if (hasEnabledXmlToggle(rPrXml, 'i')) marks.push({ type: 'italic' });
+    if (/courier|consolas|menlo|monospace/i.test(rPrXml) || /rStyle[^>]*val="[^"]*code/i.test(rPrXml)) {
+      marks.push({ type: 'code' });
+    }
+
+    const tokens = findXmlBlocks(
+      item.innerXml,
+      new Set(['t', 'br', 'cr', 'tab']),
+      new Set(['rPr', 'instrText', 'delText', 'Fallback', 'drawing', 'pict'])
+    );
+    for (const tok of tokens) {
+      if (tok.localName === 't') {
+        const text = decodeXmlEntities(tok.innerXml);
+        if (text) pushInline(marks.length ? { type: 'text', text, marks } : { type: 'text', text });
+      } else if (tok.localName === 'br' || tok.localName === 'cr') {
+        pushInline({ type: 'hardBreak' });
+      } else if (tok.localName === 'tab') {
+        pushInline(marks.length ? { type: 'text', text: ' ', marks } : { type: 'text', text: ' ' });
+      }
+    }
+  }
+
+  // Trim trailing hardBreaks
+  while (inline.length && inline[inline.length - 1].type === 'hardBreak') inline.pop();
+  return inline;
+}
+
+export async function parseDocxBufferToTiptapDoc(buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const docEntry = zip.file('word/document.xml');
+  if (!docEntry) throw new Error('文件不是有效的 Word (.docx) 文档。');
+  const [docXml, stylesXml, numberingXml] = await Promise.all([
+    docEntry.async('string'),
+    zip.file('word/styles.xml')?.async('string') || Promise.resolve(''),
+    zip.file('word/numbering.xml')?.async('string') || Promise.resolve('')
+  ]);
+
+  const stylesMap = parseDocxStylesMap(stylesXml);
+  const numMap = parseDocxNumberingMap(numberingXml);
+  const bodyBlock = findXmlBlocks(docXml, new Set(['body']))[0];
+  const bodyXml = bodyBlock ? bodyBlock.innerXml : docXml;
+
+  const topBlocks = findXmlBlocks(
+    bodyXml,
+    new Set(['p', 'tbl']),
+    new Set(['sectPr', 'del', 'Fallback'])
+  );
+
+  const nodes = [];
+  const flushList = state => {
+    if (state.list) {
+      nodes.push(state.list);
+      state.list = null;
+    }
+  };
+  const flushQuote = state => {
+    if (state.quote) {
+      nodes.push(state.quote);
+      state.quote = null;
+    }
+  };
+  const acc = { list: null, quote: null };
+
+  for (const blk of topBlocks) {
+    if (blk.localName === 'tbl') {
+      flushList(acc);
+      flushQuote(acc);
+      const trBlocks = findXmlBlocks(blk.innerXml, new Set(['tr']), new Set(['tblPr', 'tblGrid', 'del', 'Fallback']));
+      const parsedRows = [];
+      for (const tr of trBlocks) {
+        const tcBlocks = findXmlBlocks(tr.innerXml, new Set(['tc']), new Set(['trPr', 'del', 'Fallback']));
+        if (!tcBlocks.length) continue;
+        const cells = tcBlocks.map(tc => {
+          const pBlocks = findXmlBlocks(tc.innerXml, new Set(['p']), new Set(['tcPr', 'del', 'Fallback']));
+          const combinedInline = [];
+          pBlocks.forEach(p => {
+            const pInline = extractInlineNodesFromDocxParagraph(p.innerXml);
+            if (!pInline.length) return;
+            if (combinedInline.length > 0) combinedInline.push({ type: 'hardBreak' });
+            combinedInline.push(...pInline);
+          });
+          return combinedInline.length ? { type: 'paragraph', content: combinedInline } : { type: 'paragraph' };
+        });
+        parsedRows.push(cells);
+      }
+      if (parsedRows.length > 0) {
+        const colCount = Math.max(1, ...parsedRows.map(r => r.length));
+        const tableRows = parsedRows.map((rowCells, rowIdx) => ({
+          type: 'tableRow',
+          content: Array.from({ length: colCount }, (_, colIdx) => ({
+            type: rowIdx === 0 ? 'tableHeader' : 'tableCell',
+            content: [rowCells[colIdx] || { type: 'paragraph' }]
+          }))
+        }));
+        nodes.push({ type: 'table', content: tableRows });
+      }
+      continue;
+    }
+
+    const pPrBlock = findXmlBlocks(blk.innerXml, new Set(['pPr']))[0];
+    const styleInfo = resolveDocxParagraphStyle(pPrBlock?.innerXml || '', stylesMap);
+    const inline = extractInlineNodesFromDocxParagraph(blk.innerXml);
+    if (!inline.length) continue;
+
+    if (styleInfo.kind === 'listItem') {
+      flushQuote(acc);
+      const listType = numMap.get(styleInfo.numId) || 'bulletList';
+      if (!acc.list || acc.list.type !== listType) {
+        flushList(acc);
+        acc.list = { type: listType, content: [] };
+      }
+      acc.list.content.push({
+        type: 'listItem',
+        content: [{ type: 'paragraph', content: inline }]
+      });
+      continue;
+    }
+
+    flushList(acc);
+    if (styleInfo.kind === 'blockquote') {
+      if (!acc.quote) acc.quote = { type: 'blockquote', content: [] };
+      acc.quote.content.push({ type: 'paragraph', content: inline });
+      continue;
+    }
+
+    flushQuote(acc);
+    if (styleInfo.kind === 'heading') {
+      const plainHeading = inline.map(n => n.text || '').join('').trim();
+      const cleanHeadingInline = inline.map(({ marks, ...rest }) => (marks?.some(m => m.type === 'code' || m.type === 'italic') ? { ...rest, marks: marks.filter(m => m.type !== 'bold') } : rest));
+      if (plainHeading) {
+        nodes.push({
+          type: 'heading',
+          attrs: { level: styleInfo.level },
+          content: cleanHeadingInline
+        });
+      }
+      continue;
+    }
+
+    // Also support bullet-prefixed plain paragraphs in Word documents that used literal "• " / "- " without numPr
+    const firstText = inline[0]?.type === 'text' ? inline[0].text : '';
+    const bulletPrefix = firstText.match(/^([•·▪▸]\s+)/);
+    if (bulletPrefix) {
+      const trimmedFirst = firstText.slice(bulletPrefix[1].length);
+      const itemInline = trimmedFirst
+        ? [{ ...inline[0], text: trimmedFirst }, ...inline.slice(1)]
+        : inline.slice(1);
+      if (itemInline.length) {
+        acc.list = {
+          type: 'bulletList',
+          content: [{ type: 'listItem', content: [{ type: 'paragraph', content: itemInline }] }]
+        };
+        continue;
+      }
+    }
+
+    nodes.push({ type: 'paragraph', content: inline });
+  }
+
+  flushList(acc);
+  flushQuote(acc);
+  return {
+    type: 'doc',
+    content: nodes.length ? nodes : [{ type: 'paragraph' }]
+  };
+}
+
+export async function convertFileToNativeDocument(projectId, fileId, { title, folderId } = {}, actor = 'human') {
+  projectOf(projectId);
+  const file = owned('document_file', fileId, projectId);
+  const fmt = String(file.format || '').toLowerCase();
+  if (fmt === 'doc') {
+    throw new Error('旧版二进制 .doc 格式暂不支持直接转化，请先另存为 .docx 后再导入转化。');
+  }
+  if (!['docx', 'md', 'txt'].includes(fmt)) {
+    throw new Error(`仅支持将 Word (.docx)、Markdown (.md) 或纯文本 (.txt) 文件转化为站内原生研究文稿（当前格式：${fmt.toUpperCase()}）。`);
+  }
+  const filePath = path.join(blobDir, file.id);
+  if (!existsSync(filePath)) throw new Error('文件原件不存在。');
+  const buf = readFileSync(filePath);
+
+  const content = fmt === 'docx'
+    ? await parseDocxBufferToTiptapDoc(buf)
+    : markdownToTiptapDoc(buf.toString('utf8'));
+
+  const resolvedFolder = folderSlot(projectId, 'document', folderId ?? file.folderId ?? null);
+  const strippedBase = String(file.title || '').replace(/\.(docx|md|txt)$/i, '').trim();
+  const finalTitle = String(title || strippedBase || '导入研究文稿').trim().slice(0, 120);
+
+  const created = put('document', randomUUID(), {
+    projectId,
+    title: finalTitle,
+    folderId: resolvedFolder,
+    content,
+    analysisIds: [],
+    analysisLinks: {},
+    citationIds: [],
+    sourceFileId: file.id,
+    sourceFileTitle: file.title
+  }, {
+    actor,
+    summary: `将「${file.title}」转化为原生研究文稿「${finalTitle}」`,
+    projectId
+  });
+
+  await commitAssetVersion('document', created.id, {
+    projectId,
+    actor,
+    message: `由导入文件「${file.title}」转化为原生研究文稿`
+  });
+  return created;
+}
+
+function replaceTextInOpenXmlPart(xml, replacements, nsPrefix = 'w') {
+  const pRx = nsPrefix === 'a'
+    ? /<a:p(?:\s[^>]*)?>(?:(?!<a:p(?:\s|>))[\s\S])*?<\/a:p>/g
+    : /<w:p(?:\s[^>]*)?>(?:(?!<w:p(?:\s|>))[\s\S])*?<\/w:p>/g;
+  const counts = replacements.map(() => 0);
+
+  const nextXml = xml.replace(pRx, pXml => {
+    const tRx = nsPrefix === 'a'
+      ? /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g
+      : /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g;
+    const runs = [];
+    let fullLen = 0;
+    let tm;
+    while ((tm = tRx.exec(pXml)) !== null) {
+      const text = decodeXmlEntities(tm[1]);
+      runs.push({
+        xmlStart: tm.index,
+        xmlEnd: tm.index + tm[0].length,
+        text,
+        charStart: fullLen,
+        charEnd: fullLen + text.length,
+        dirty: false
+      });
+      fullLen += text.length;
+    }
+    if (!runs.length) return pXml;
+
+    let anyChanged = false;
+    for (let rIdx = 0; rIdx < replacements.length; rIdx++) {
+      const rep = replacements[rIdx];
+      const needle = String(rep.old_text ?? rep.oldText ?? '');
+      const replacement = String(rep.new_text ?? rep.newText ?? '');
+      const replaceAll = rep.replace_all !== false && rep.replaceAll !== false;
+      if (!needle) continue;
+      if (!replaceAll && counts[rIdx] >= 1) continue;
+
+      // Recompute char offsets before scanning this replacement rule
+      let cursor = 0;
+      for (const run of runs) {
+        run.charStart = cursor;
+        run.charEnd = cursor + run.text.length;
+        cursor = run.charEnd;
+      }
+      const fullText = runs.map(r => r.text).join('');
+      const matches = [];
+      let pos = 0;
+      while (pos <= fullText.length - needle.length) {
+        const idx = fullText.indexOf(needle, pos);
+        if (idx < 0) break;
+        matches.push({ start: idx, end: idx + needle.length });
+        pos = idx + needle.length;
+        if (!replaceAll) break;
+      }
+      if (!matches.length) continue;
+
+      counts[rIdx] += matches.length;
+      anyChanged = true;
+      for (let mIdx = matches.length - 1; mIdx >= 0; mIdx--) {
+        const { start, end } = matches[mIdx];
+        const firstRun = runs.findIndex(r => r.charEnd > start);
+        let lastRun = firstRun;
+        for (let k = firstRun; k < runs.length; k++) {
+          if (runs[k].charStart < end) lastRun = k;
+          else break;
+        }
+        if (firstRun < 0) continue;
+        const prefix = runs[firstRun].text.slice(0, start - runs[firstRun].charStart);
+        const suffix = runs[lastRun].text.slice(end - runs[lastRun].charStart);
+        if (firstRun === lastRun) {
+          runs[firstRun].text = prefix + replacement + suffix;
+          runs[firstRun].dirty = true;
+        } else {
+          runs[firstRun].text = prefix + replacement;
+          runs[firstRun].dirty = true;
+          for (let mid = firstRun + 1; mid < lastRun; mid++) {
+            runs[mid].text = '';
+            runs[mid].dirty = true;
+          }
+          runs[lastRun].text = suffix;
+          runs[lastRun].dirty = true;
+        }
+      }
+    }
+
+    if (!anyChanged) return pXml;
+    let rebuilt = pXml;
+    for (let k = runs.length - 1; k >= 0; k--) {
+      if (!runs[k].dirty) continue;
+      const encoded = encodeXmlEntities(runs[k].text);
+      const tagXml = nsPrefix === 'a'
+        ? `<a:t>${encoded}</a:t>`
+        : `<w:t xml:space="preserve">${encoded}</w:t>`;
+      rebuilt = rebuilt.slice(0, runs[k].xmlStart) + tagXml + rebuilt.slice(runs[k].xmlEnd);
+    }
+    return rebuilt;
+  });
+
+  return { xml: nextXml, counts };
+}
+
+function tiptapInlineToWordXmlRuns(nodes = [], extraBold = false) {
+  const parts = [];
+  for (const n of nodes) {
+    if (!n) continue;
+    if (n.type === 'hardBreak') {
+      parts.push('<w:r><w:br/></w:r>');
+      continue;
+    }
+    if (n.type === 'text' && n.text) {
+      const marks = (n.marks || []).map(m => m.type);
+      const isBold = extraBold || marks.includes('bold');
+      const isItalic = marks.includes('italic');
+      const isCode = marks.includes('code');
+      const rPr = (isBold || isItalic || isCode)
+        ? `<w:rPr>${isBold ? '<w:b/>' : ''}${isItalic ? '<w:i/>' : ''}${isCode ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>' : ''}</w:rPr>`
+        : '';
+      parts.push(`<w:r>${rPr}<w:t xml:space="preserve">${encodeXmlEntities(n.text)}</w:t></w:r>`);
+    } else if (Array.isArray(n.content)) {
+      parts.push(tiptapInlineToWordXmlRuns(n.content, extraBold));
+    }
+  }
+  return parts.join('');
+}
+
+function markdownToOpenXmlWordBlocks(markdown) {
+  const docAst = markdownToTiptapDoc(markdown);
+  const xmlBlocks = [];
+  for (const n of docAst.content || []) {
+    if (n.type === 'heading') {
+      const lvl = Math.min(3, Math.max(1, Number(n.attrs?.level) || 2));
+      xmlBlocks.push(`<w:p><w:pPr><w:pStyle w:val="Heading${lvl}"/><w:outlineLvl w:val="${lvl - 1}"/></w:pPr>${tiptapInlineToWordXmlRuns(n.content, true)}</w:p>`);
+    } else if (n.type === 'bulletList' || n.type === 'orderedList') {
+      (n.content || []).forEach((li, idx) => {
+        const prefix = n.type === 'orderedList' ? `${idx + 1}. ` : '• ';
+        const inner = (li.content || []).flatMap(p => p.content || []);
+        xmlBlocks.push(`<w:p><w:r><w:t xml:space="preserve">${encodeXmlEntities(prefix)}</w:t></w:r>${tiptapInlineToWordXmlRuns(inner)}</w:p>`);
+      });
+    } else if (n.type === 'table' && Array.isArray(n.content)) {
+      const trXml = n.content.map((tr, rIdx) => {
+        const tcXml = (tr.content || []).map(cell => {
+          const inner = (cell.content || []).flatMap(p => p.content || []);
+          return `<w:tc><w:p>${tiptapInlineToWordXmlRuns(inner, rIdx === 0 || cell.type === 'tableHeader')}</w:p></w:tc>`;
+        }).join('');
+        return `<w:tr>${tcXml}</w:tr>`;
+      }).join('');
+      if (trXml) xmlBlocks.push(`<w:tbl>${trXml}</w:tbl>`);
+    } else {
+      xmlBlocks.push(`<w:p>${tiptapInlineToWordXmlRuns(n.content)}</w:p>`);
+    }
+  }
+  return xmlBlocks.join('');
+}
+
+async function buildDocxBufferFromMarkdown(title, markdown) {
+  const docAst = markdownToTiptapDoc(markdown);
+  const children = [];
+
+  const buildRuns = (nodes = [], forceBold = false) => {
+    const out = [];
+    for (const n of nodes) {
+      if (!n) continue;
+      if (n.type === 'hardBreak') {
+        out.push(new TextRun({ break: 1 }));
+      } else if (n.type === 'text' && n.text) {
+        const marks = (n.marks || []).map(m => m.type);
+        out.push(new TextRun({
+          text: n.text,
+          bold: forceBold || marks.includes('bold'),
+          italics: marks.includes('italic'),
+          ...(marks.includes('code') ? { font: 'Consolas' } : {})
+        }));
+      } else if (Array.isArray(n.content)) {
+        out.push(...buildRuns(n.content, forceBold));
+      }
+    }
+    return out;
+  };
+
+  for (const n of docAst.content || []) {
+    if (n.type === 'heading') {
+      const lvl = Number(n.attrs?.level) || 2;
+      const heading = lvl === 1 ? HeadingLevel.HEADING_1 : lvl === 3 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2;
+      children.push(new Paragraph({ heading, children: buildRuns(n.content) }));
+    } else if (n.type === 'bulletList' || n.type === 'orderedList') {
+      (n.content || []).forEach((li, idx) => {
+        const inner = (li.content || []).flatMap(p => p.content || []);
+        if (n.type === 'bulletList') {
+          children.push(new Paragraph({ bullet: { level: 0 }, children: buildRuns(inner) }));
+        } else {
+          children.push(new Paragraph({ children: [new TextRun({ text: `${idx + 1}. ` }), ...buildRuns(inner)], spacing: { after: 120 } }));
+        }
+      });
+    } else if (n.type === 'blockquote') {
+      for (const p of n.content || []) {
+        children.push(new Paragraph({ indent: { left: 480 }, children: buildRuns(p.content) }));
+      }
+    } else if (n.type === 'table' && Array.isArray(n.content) && n.content.length) {
+      const docxRows = n.content.map((tr, rIdx) => new TableRow({
+        children: (tr.content || []).map(cell => {
+          const inner = (cell.content || []).flatMap(p => p.content || []);
+          return new TableCell({
+            children: [new Paragraph({ children: buildRuns(inner, rIdx === 0 || cell.type === 'tableHeader') })]
+          });
+        })
+      }));
+      children.push(new Table({ rows: docxRows }));
+    } else {
+      children.push(new Paragraph({ children: buildRuns(n.content), spacing: { after: 180 } }));
+    }
+  }
+
+  return Packer.toBuffer(new Document({
+    creator: 'ClinSaber',
+    title: String(title || '').replace(/\.docx$/i, ''),
+    sections: [{ children: children.length ? children : [new Paragraph('')] }]
+  }));
+}
+
+function applyReplacementsToPlainValue(val, replacements) {
+  if (typeof val === 'string') {
+    let out = val;
+    for (const r of replacements) {
+      const needle = String(r.old_text ?? r.oldText ?? '');
+      const next = String(r.new_text ?? r.newText ?? '');
+      if (!needle) continue;
+      out = (r.replace_all === false || r.replaceAll === false)
+        ? out.replace(needle, () => next)
+        : out.split(needle).join(next);
+    }
+    return out;
+  }
+  if (Array.isArray(val)) return val.map(v => applyReplacementsToPlainValue(v, replacements));
+  if (val && typeof val === 'object') {
+    return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, applyReplacementsToPlainValue(v, replacements)]));
+  }
+  return val;
+}
+
+export async function createOrEditOfficeAssetFile(projectId, {
+  fileId = null,
+  title,
+  folderId = null,
+  markdown,
+  appendMarkdown,
+  replacements,
+  slideNumbers
+} = {}, actor = 'ai') {
+  projectOf(projectId);
+  mkdirSync(blobDir, { recursive: true });
+
+  // Case 1: Create new .docx or completely rewrite an existing .docx from Markdown
+  if (!fileId || typeof markdown === 'string') {
+    if (typeof markdown !== 'string' || !markdown.trim()) {
+      throw new Error('新建或整篇重写 Word (.docx) 文件时，请提供非空的 markdown 内容。');
+    }
+    let existing = null;
+    if (fileId) {
+      existing = owned('document_file', fileId, projectId);
+      if (existing.format !== 'docx') {
+        throw new Error('整篇 Markdown 重写仅适用于 Word (.docx) 文件；若需整套重排 PPTX 请调用 presentation_build，若只需局部改字请传入 replacements。');
+      }
+    }
+    const resolvedFolder = existing ? existing.folderId : folderSlot(projectId, 'document', folderId);
+    if (!existing) checkFolder(projectId, 'document', resolvedFolder);
+    const rawBase = String(title || existing?.title || '研究文档').trim().replace(/\.docx$/i, '').slice(0, 180) || '研究文档';
+    const fullTitle = `${rawBase}.docx`;
+    const targetId = existing ? existing.id : randomUUID();
+    const buffer = await buildDocxBufferFromMarkdown(rawBase, markdown);
+    writeFileSync(path.join(blobDir, targetId), buffer);
+    const saved = put('document_file', targetId, {
+      ...(existing || {}),
+      projectId,
+      folderId: resolvedFolder,
+      title: fullTitle,
+      format: 'docx',
+      size: buffer.length
+    }, {
+      actor,
+      summary: existing ? `AI 重写更新 DOCX 文件：${fullTitle}` : `AI 新建 DOCX 文件：${fullTitle}`,
+      projectId
+    });
+    return { file: saved, mode: existing ? 'rewrite_docx' : 'create_docx' };
+  }
+
+  // Case 2: Surgical in-archive OpenXML edit on existing .docx or .pptx (preserves 100% original layout, styles, tables, images & slides)
+  const existing = owned('document_file', fileId, projectId);
+  if (!['docx', 'pptx'].includes(existing.format)) {
+    throw new Error(`原包无损修订仅支持 DOCX 与 PPTX 二进制文件（当前格式：${existing.format}；纯文本/源码文件请使用 html_file_create_or_edit）。`);
+  }
+  const hasReplacements = Array.isArray(replacements) && replacements.length > 0;
+  const hasAppend = typeof appendMarkdown === 'string' && appendMarkdown.trim().length > 0;
+  if (!hasReplacements && !hasAppend) {
+    throw new Error('请提供 replacements（原包局部文本替换）或 append_markdown / markdown。');
+  }
+  if (hasAppend && existing.format !== 'docx') {
+    throw new Error('append_markdown 追加段落仅支持 DOCX 文件；对 PPTX 请使用 replacements 原位改字或 presentation_build 增减幻灯片。');
+  }
+
+  const filePath = path.join(blobDir, existing.id);
+  if (!existsSync(filePath)) throw new Error('文件原件不存在。');
+  const zip = await JSZip.loadAsync(readFileSync(filePath));
+  const totalCounts = (replacements || []).map(() => 0);
+
+  if (existing.format === 'docx') {
+    const partNames = Object.keys(zip.files).filter(name =>
+      /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(name)
+    );
+    if (!partNames.includes('word/document.xml')) throw new Error('无效的 DOCX 文档结构。');
+
+    if (hasReplacements) {
+      for (const part of partNames) {
+        const xml = await zip.file(part).async('string');
+        const { xml: updatedXml, counts } = replaceTextInOpenXmlPart(xml, replacements, 'w');
+        counts.forEach((c, idx) => { totalCounts[idx] += c; });
+        if (updatedXml !== xml) zip.file(part, updatedXml);
+      }
+    }
+
+    if (hasAppend) {
+      const docXml = await zip.file('word/document.xml').async('string');
+      const extraXml = markdownToOpenXmlWordBlocks(appendMarkdown);
+      const bodyCloseIdx = docXml.lastIndexOf('</w:body>');
+      if (bodyCloseIdx < 0) throw new Error('DOCX 缺少 </w:body> 节点，无法追加段落。');
+      const beforeBodyClose = docXml.slice(0, bodyCloseIdx);
+      const lastSectIdx = beforeBodyClose.lastIndexOf('<w:sectPr');
+      const insertAt = lastSectIdx >= 0 ? lastSectIdx : bodyCloseIdx;
+      const mergedXml = docXml.slice(0, insertAt) + extraXml + docXml.slice(insertAt);
+      zip.file('word/document.xml', mergedXml);
+    }
+  } else {
+    const allSlides = Object.keys(zip.files)
+      .filter(n => /^ppt\/slides\/slide\d+\.xml$/i.test(n))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (!allSlides.length) throw new Error('无效的 PPTX 演示文稿结构。');
+
+    const allowedSlideSet = Array.isArray(slideNumbers) && slideNumbers.length
+      ? new Set(slideNumbers.map(n => Number(n)))
+      : null;
+    const targetParts = allSlides.filter((_, idx) => !allowedSlideSet || allowedSlideSet.has(idx + 1));
+    const notesParts = !allowedSlideSet
+      ? Object.keys(zip.files).filter(n => /^ppt\/notesSlides\/notesSlide\d+\.xml$/i.test(n))
+      : [];
+
+    for (const part of [...targetParts, ...notesParts]) {
+      const xml = await zip.file(part).async('string');
+      const { xml: updatedXml, counts } = replaceTextInOpenXmlPart(xml, replacements, 'a');
+      counts.forEach((c, idx) => { totalCounts[idx] += c; });
+      if (updatedXml !== xml) zip.file(part, updatedXml);
+    }
+  }
+
+  if (hasReplacements) {
+    const totalReplaced = totalCounts.reduce((a, b) => a + b, 0);
+    if (totalReplaced === 0) {
+      throw new Error('未在文档中匹配到待替换的原文，请先调用 file_read 核对准确文字后再试。');
+    }
+    if (existing.format === 'pptx' && (!Array.isArray(slideNumbers) || !slideNumbers.length)) {
+      const spec = get('pptx_deck_spec', existing.id);
+      if (spec) {
+        put('pptx_deck_spec', existing.id, applyReplacementsToPlainValue(spec, replacements), {
+          actor,
+          summary: `同步更新 PPTX 结构规范文本：${existing.title}`,
+          projectId
+        });
+      }
+    }
+  }
+
+  const outBuf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  const nextTitle = title
+    ? `${String(title).trim().replace(new RegExp(`\\.${existing.format}$`, 'i'), '')}.${existing.format}`
+    : existing.title;
+  writeFileSync(filePath, outBuf);
+  const saved = put('document_file', existing.id, {
+    ...existing,
+    title: nextTitle,
+    size: outBuf.length
+  }, {
+    actor,
+    summary: `AI 原包修订 ${existing.format.toUpperCase()} 文件：${nextTitle}`,
+    projectId
+  });
+
+  return {
+    file: saved,
+    mode: 'in_place_openxml_edit',
+    replacedCounts: hasReplacements
+      ? replacements.map((r, i) => ({ old_text: r.old_text ?? r.oldText, matches: totalCounts[i] }))
+      : [],
+    appended: Boolean(hasAppend)
+  };
+}
+
 function splitManualAndAutoNodes(docContent, linkedAnalysisNames = new Set()) {
   const normalized = upgradeLegacyMarkdownDoc(docContent);
   const nodes = Array.isArray(normalized?.content) ? normalized.content : [];
@@ -797,8 +2459,7 @@ async function callModelForProseLineageVerification(provider, payload, signal) {
       const detail = await res.text().catch(() => '');
       throw new Error(`AI 核验接口返回 ${res.status}：${redactProviderError(detail, provider).slice(0, 260)}`);
     }
-    const json = await res.json();
-    return json.output_text || (json.output || []).flatMap(item => item.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('\n');
+    return parseResponsesApiOutput(res);
   }
 
   const res = await fetch(`${provider.baseUrl}/chat/completions`, {

@@ -17,6 +17,7 @@ interface I18nContextValue {
 
 export function catalogTagLabel(tag: string | undefined, t: I18nContextValue['t']) {
   if (!tag) return tag;
+  if (tag === '原生') return t('原生', 'Native');
   if (tag === '子集') return t('子集', 'Subset');
   if (tag === '中间表') return t('中间表', 'Cleaned');
   if (tag === '派生表') return t('派生表', 'Derived');

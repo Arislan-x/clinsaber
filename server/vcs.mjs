@@ -377,7 +377,13 @@ export function diffSnapshots(beforeSnap, afterSnap) {
     const markdownForDiff = snap => {
       if (!snap) return '';
       const body = snap.markdown ?? tiptapDocToMarkdown(snap.content);
-      return snap.bilingual ? `${body}\n\n---\n\n# Draft A (${snap.bilingual.sourceLang})\n\n${snap.bilingual.sourceMarkdown ?? ''}` : body;
+      if (!snap.bilingual) return body;
+      if (snap.bilingual.mode === 'primary_secondary') {
+        const secLang = snap.bilingual.secondaryLang || snap.bilingual.sourceLang || '';
+        const secMd = snap.bilingual.secondaryMarkdown ?? snap.bilingual.sourceMarkdown ?? '';
+        return `${body}\n\n---\n\n# 副文稿 (${secLang})\n\n${secMd}`;
+      }
+      return `${body}\n\n---\n\n# Draft A (${snap.bilingual.sourceLang})\n\n${snap.bilingual.sourceMarkdown ?? ''}`;
     };
     const beforeMd = markdownForDiff(beforeSnap);
     const afterMd = markdownForDiff(afterSnap);

@@ -107,7 +107,37 @@ const EXACT_ERROR_EN: Record<string, string> = {
   '统计分析或结果表正在更新，请稍后重试。': 'The statistical analysis or summary table is currently updating; please try again shortly.',
   '找不到指定的统计分析记录。': 'The specified statistical analysis was not found.',
   '请填写收件人邮箱地址。': 'Please enter at least one recipient email address.',
-  '强制覆盖 PHI 隐私门控必须填写非空审批原因（phiOverrideReason）。': 'Overriding the PHI privacy gate requires a non-empty justification (phiOverrideReason).'
+  '强制覆盖 PHI 隐私门控必须填写非空审批原因（phiOverrideReason）。': 'Overriding the PHI privacy gate requires a non-empty justification (phiOverrideReason).',
+  '请先填写模型连接信息。': 'Please complete the model connection details first.',
+  '接口未返回可读文本。请检查协议和模型设置。': 'The endpoint did not return readable text. Please verify the wire protocol and model ID.',
+  '请输入不含账号、查询参数的 API 地址。': 'Enter a clean API Base URL without credentials or query parameters.',
+  '此地址使用 HTTP，请明确启用该连接的 HTTP 选项。': 'This endpoint uses plain HTTP. Enable "Allow plain HTTP for intranet endpoints" under Advanced options.',
+  '请输入模型名称。': 'Please enter a model ID.',
+  '未知的模型接口协议。': 'Unknown model wire protocol.',
+  '未知的推理强度。': 'Unknown reasoning effort level.',
+  '自定义请求头必须是有效的 JSON 字符串键值对象。': 'Custom headers must be a valid JSON object mapping header names to string values.',
+  '请勿覆盖接口传输所需的请求头。': 'Do not override transport-reserved headers (Host, Content-Length, Connection, Content-Type).',
+  '找不到该已保存的模型配置。': 'The selected saved model profile could not be found.',
+  '请先配置翻译使用的模型。': 'Please configure a model for translation in Settings first.',
+  '模型未完成整篇翻译。': 'The model stopped before completing the full translation (output token limit reached).',
+  '模型未返回有效译文。': 'The model did not return a valid translation.',
+  '模型未完整返回逐段译文。': 'The model did not return a complete block-by-block translation array.',
+  '模型漏译了一个文本片段。': 'The model left one of the translated segments empty.',
+  '逐段译文改变了引文或统计占位符。': 'The translation altered protected citation or statistical placeholders.',
+  '译文改变了段落结构、引文或统计数值，请重试。': 'The translation altered paragraph structure, citations, or statistical numbers. Please retry.',
+  '主文稿暂无正文，请先输入主文稿内容。': 'The Primary manuscript is empty. Please enter content first.',
+  '副文稿暂无正文，请先输入或由主文稿翻译生成副文稿。': 'The Secondary manuscript is empty. Translate from Primary or type content first.',
+  '副文稿尚无内容，请先翻译生成或输入副文稿后再调换主副文稿。': 'The Secondary manuscript is empty. Generate or enter Secondary content before swapping.',
+  '指定的待同步段落不存在，请刷新后重试。': 'The specified block to sync could not be found. Refresh and try again.',
+  '副文稿暂无正文内容，请先翻译生成或输入副文稿后再导出。': 'The Secondary manuscript has no content yet. Translate or enter content before exporting.',
+  '文稿已被修改，请刷新后再继续。': 'The manuscript was modified elsewhere. Refresh before continuing.',
+  '本地模型已拉取，但实测翻译未返回有效文本，请检查显存/内存状态。': 'The local model weights were loaded, but the translation smoke test returned empty text. Please check VRAM/RAM availability.',
+  '未找到本地 Ollama 可执行程序，请先安装 Ollama 运行时。': 'Local Ollama binary not found. Please install the Ollama runtime first.',
+  '尝试自动拉起本地 Ollama 服务超时（端口 11434 未响应），请检查本机防火墙或手动启动 Ollama。': 'Timed out waiting for local Ollama service on port 11434. Check firewall rules or start Ollama manually.',
+  '已取消本地模型部署。': 'Local model deployment was cancelled.',
+  '本地模型部署失败。': 'Local model deployment failed.',
+  '请输入有效的本地模型标签（长度 1–140 字符）。': 'Please enter a valid local model tag (1–140 characters).',
+  '模型标签包含非法字符，仅允许字母、数字及 . _ : / -': 'Model tag contains disallowed characters (only letters, digits, and . _ : / - are permitted).'
 };
 
 const PATTERN_ERROR_EN: Array<[RegExp, (...m: string[]) => string]> = [
@@ -132,12 +162,31 @@ const PATTERN_ERROR_EN: Array<[RegExp, (...m: string[]) => string]> = [
   [/交付新鲜度.*过期|存在未同步的过期研究资产/, () => 'Delivery blocked by freshness gate: one or more linked analyses, derived tables, or manuscript snapshots are out of sync with the current cohort.'],
   [/强制导出过期交付资产必须填写非空原因/, () => 'Exporting stale deliverables requires a non-empty override justification (staleReason).'],
   [/^无效的([^：]+)[：:]\s*(.*)$/, (_, fld, val) => `Invalid ${fld}: ${val}`],
-  [/^非法([^：]+)[：:]\s*(.*)$/, (_, fld, val) => `Disallowed characters in ${fld}: ${val}`]
+  [/^非法([^：]+)[：:]\s*(.*)$/, (_, fld, val) => `Disallowed characters in ${fld}: ${val}`],
+  [/^环境预检未通过[：:]\s*(.*)$/, (_, detail) => `System pre-flight check failed: ${localizePreFlightDetailEn(detail)}`],
+  [/^正在部署本地模型「([^」]+)」，请等待完成或先取消当前任务。$/, (_, tag) => `Local model "${tag}" is currently deploying. Wait for it to finish or cancel it first.`],
+  [/^模型拉取接口返回 (\d+)[：:]\s*(.*)$/, (_, code, rest) => `Local model pull endpoint returned HTTP ${code}: ${rest}`],
+  [/^拉取模型失败[：:]\s*(.*)$/, (_, rest) => `Failed to pull model weights: ${rest}`],
+  [/^本地模型预热推理失败 \(HTTP (\d+)\)[：:]\s*(.*)$/, (_, code, rest) => `Local model warm-up inference failed (HTTP ${code}): ${rest}`],
+  [/^双语引擎接口返回 (\d+)[：:]\s*(.*)$/, (_, code, rest) => `Bilingual translation API returned HTTP ${code}: ${rest}`],
+  [/^模型接口返回 (\d+)。(.*)$/, (_, code, rest) => `Model endpoint returned HTTP ${code}. ${rest.replace('网关要求有效的 API Key，请在本地填写。', 'A valid API key is required by this gateway.')}`],
+  [/^Responses 接口返回 (\d+)[：:]\s*(.*)$/, (_, code, rest) => `Responses API returned HTTP ${code}: ${rest}`]
 ];
 
-export function localizeServerText(raw: string): string {
+function localizePreFlightDetailEn(detail: string): string {
+  const s = String(detail || '').trim();
+  if (s.includes('未检测到本地 Ollama')) return 'Local Ollama runtime not found. Please install Ollama first.';
+  const diskM = s.match(/需 ≥ ([0-9.]+) GB，当前仅剩 ([0-9.]+) GB/);
+  if (diskM) return `Insufficient free disk space (requires ≥ ${diskM[1]} GB, only ${diskM[2]} GB available).`;
+  const hwM = s.match(/需显存 ≥ ([0-9.]+) GB 或系统内存 ≥ ([0-9.]+) GB（当前显存 ([0-9.]+) GB，可用内存 ([0-9./]+) GB）/);
+  if (hwM) return `Insufficient hardware resources (requires ≥ ${hwM[1]} GB VRAM or ≥ ${hwM[2]} GB RAM; detected ${hwM[3]} GB VRAM, ${hwM[4]} GB free/total RAM).`;
+  return s;
+}
+
+export function localizeServerText(raw: string, langOverride?: ApiLang): string {
   const msg = String(raw || '').trim();
-  if (!msg || currentLang() !== 'en') return msg;
+  const activeLang = langOverride ?? currentLang();
+  if (!msg || activeLang !== 'en') return msg;
   if (EXACT_ERROR_EN[msg]) return EXACT_ERROR_EN[msg];
   for (const [re, fmt] of PATTERN_ERROR_EN) {
     const m = msg.match(re);

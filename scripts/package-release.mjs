@@ -16,8 +16,7 @@ const EXCLUDED_TOP = new Set([
   'dist',
   'node_modules',
   'openwork',
-  'openwork-core',
-  '私人test'
+  'openwork-core'
 ]);
 
 const SECRET_REGEX = /\bsk-[A-Za-z0-9_-]{16,}\b/;
@@ -73,10 +72,10 @@ const ledgerRows = sourceFiles.map(rel => {
 
 const stampIso = new Date().toISOString();
 const manifestContent = [
-  '# ClinSaber v1.0.0 原创架构与源代码可信时间戳存证清单 (Prior-Art & Source Manifest)',
+  '# ClinSaber v1.0.1 原创架构与源代码可信时间戳存证清单 (Prior-Art & Source Manifest)',
   '',
   '- **软件名称 (Software Title)**: ClinSaber — 临床医生的 AI 原生科研工作站 (Clinician-centered Stateful Agent for Bilingual, Evidence-verified Research)',
-  '- **版本号 (Version)**: v1.0.0',
+  '- **版本号 (Version)**: v1.0.1',
   '- **开源许可协议 (License)**: Apache License 2.0',
   `- **存证生成时间 (Generated UTC)**: ${stampIso}`,
   `- **源码包文件总数 (Total Source Files)**: ${sourceFiles.length}`,
@@ -116,7 +115,7 @@ for (const rel of allSourceForZip) {
   srcZip.file(rel, buf);
 }
 const srcZipBuf = await srcZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 9 } });
-const srcZipName = `ClinSaber_v1.0.0_Source_Timestamp_${compactStamp}.zip`;
+const srcZipName = `ClinSaber_v1.0.1_Source_Timestamp_${compactStamp}.zip`;
 const srcZipPath = path.join(releasesDir, srcZipName);
 writeFileSync(srcZipPath, srcZipBuf, { flag: 'wx' });
 const srcZipSha256 = createHash('sha256').update(srcZipBuf).digest('hex');
@@ -131,7 +130,7 @@ for (const rel of allAppForZip) {
   appZip.file(rel, buf);
 }
 const appZipBuf = await appZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 9 } });
-const appZipName = `ClinSaber_v1.0.0_App_Dist_${compactStamp}.zip`;
+const appZipName = `ClinSaber_v1.0.1_App_Dist_${compactStamp}.zip`;
 const appZipPath = path.join(releasesDir, appZipName);
 writeFileSync(appZipPath, appZipBuf, { flag: 'wx' });
 const appZipSha256 = createHash('sha256').update(appZipBuf).digest('hex');
@@ -144,7 +143,7 @@ const shaSumsText = [
 writeFileSync(path.join(releasesDir, 'SHA256SUMS.txt'), shaSumsText, 'utf8');
 
 const meta = {
-  version: '1.0.0',
+  version: '1.0.1',
   generatedAt: stampIso,
   institutionNeutralVerified: true,
   secretsExcludedVerified: true,

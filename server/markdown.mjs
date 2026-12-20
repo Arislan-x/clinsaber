@@ -6,7 +6,7 @@ export function parseInlineMarks(raw) {
 
   lines.forEach((line, lineIdx) => {
     if (lineIdx > 0) out.push({ type: 'hardBreak' });
-    const tokenRegex = /(\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\n]+)\*)/g;
+    const tokenRegex = /(\*\*([^\n]+?)\*\*|`([^`\n]+)`|\*([^*\n]+)\*)/g;
     let last = 0;
     let m;
     while ((m = tokenRegex.exec(line)) !== null) {
@@ -268,7 +268,7 @@ export function extractTablesFromTiptapDoc(docContent) {
   return tables;
 }
 
-function inlineNodeToMarkdown(node) {
+export function inlineNodeToMarkdown(node) {
   if (!node) return '';
   if (node.type === 'hardBreak') return '\n';
   if (node.type === 'text') {

@@ -12,11 +12,12 @@ import { runAgent, testProvider, agentStatus, stopEngine, currentAgentRun, recor
 import { routeWorkspace } from './workspace.mjs';
 import { owned, projectOf, sourceProtection } from './projects.mjs';
 import { assertUiAdminRequest, getUiSessionToken, injectUiTokenMeta } from './ui-auth.mjs';
+import { inspectLocalMtEnvironment, deployLocalMtModel, cancelLocalMtDeployment } from './local-mt.mjs';
 
 const production = process.argv.includes('--production');
 const port = Number(process.env.CLINSABER_PORT || process.env.MEDAGI_PORT || 4311);
 const clients = new Set();
-for (const name of ['change', 'chat', 'agent_step', 'agent_stream']) {
+for (const name of ['change', 'chat', 'agent_step', 'agent_stream', 'bilingual_stream', 'local_mt_deploy']) {
   events.on(name, data => { for (const c of clients) c.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`); });
 }
 function json(res, value, status = 200) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); }
@@ -115,7 +116,23 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/settings' && method === 'POST') { assertUiAdminRequest(req, '修改模型连接与系统设置'); return json(res, saveSettings(await body(req))); }
     if (p === '/api/settings' && method === 'GET') return json(res, publicSettings());
-    if (p === '/api/settings/test' && method === 'POST') { assertUiAdminRequest(req, '测试模型连接配置'); return json(res, await testProvider()); }
+    if (p === '/api/settings/test' && method === 'POST') {
+      assertUiAdminRequest(req, '测试模型连接配置');
+      const b = await body(req);
+      return json(res, await testProvider(b?.target === 'translation' ? 'translation' : 'agent'));
+    }
+    if (p === '/api/settings/local-mt/env' && method === 'GET') {
+      assertUiAdminRequest(req, '检测本地翻译模型运行环境');
+      return json(res, await inspectLocalMtEnvironment());
+    }
+    if (p === '/api/settings/local-mt/deploy' && method === 'POST') {
+      assertUiAdminRequest(req, '一键部署本地翻译模型');
+      return json(res, await deployLocalMtModel(await body(req)));
+    }
+    if (p === '/api/settings/local-mt/cancel' && method === 'POST') {
+      assertUiAdminRequest(req, '取消本地翻译模型部署');
+      return json(res, cancelLocalMtDeployment());
+    }
     if (p === '/api/chat/sessions' && method === 'POST') { const { projectId } = await body(req); if (projectId !== 'followup') return json(res, { error: '找不到项目。' }, 404); return json(res, createChatSession(projectId), 201); }
     if (p === '/api/chat/messages') { const id = u.searchParams.get('session') || 'welcome'; if (chatSession(id)?.project_id && chatSession(id).project_id !== 'followup') return json(res, { error: '当前项目没有该会话。' }, 404); return json(res, messages(id)); }
     if (p === '/api/chat' && method === 'POST') {
@@ -199,7 +216,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, headers);
         return res.end(outHtml);
       }
-      res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream' });
+      res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       return res.end(readFileSync(target));
     }
     json(res, { error: '接口不存在。' }, 404);

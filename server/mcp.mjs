@@ -16,7 +16,7 @@ const readOnlyTools = new Set([
 const destructiveTools = new Set([
   'git_restore', 'station_mail_send', 'cohort_update', 'data_update', 'data_batch_update',
   'data_enrich_and_project', 'document_replace_text', 'document_bilingual_sync',
-  'html_file_create_or_edit', 'presentation_build', 'literature_update', 'catalog_edit',
+  'html_file_create_or_edit', 'office_file_edit', 'presentation_build', 'literature_update', 'catalog_edit',
   'plugin_register', 'skill_save', 'skill_or_plugin_forge', 'project_table_columns'
 ]);
 
@@ -29,7 +29,7 @@ export function getToolAnnotations(toolName) {
 }
 
 export function createMcpServer() {
-  const server = new McpServer({ name: 'clinsaber-workstation', version: '1.0.0' });
+  const server = new McpServer({ name: 'clinsaber-workstation', version: '1.0.1' });
 
   server.registerResource(
     'acri-manifest',

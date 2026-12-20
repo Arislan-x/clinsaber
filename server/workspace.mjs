@@ -34,7 +34,7 @@ import {
 import {
   bilingualSyncDocument, exportManuscriptByFormat, saveManuscriptAsProjectFile,
   createPptxAssetFile, updatePptxAssetTheme, createTextOrHtmlAssetFile, updateTextOrHtmlAssetFile,
-  verifyDocumentProseWithLineage
+  convertFileToNativeDocument, verifyDocumentProseWithLineage
 } from './documents-suite.mjs';
 import { forgeArtifact, dryRunVerifyRCode } from './forge.mjs';
 import { publicMailSettings, saveMailSettings, inspectOutboundPrivacy, dispatchResearchMail, readOutboxEml } from './mailer.mjs';
@@ -570,11 +570,22 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
       if (b.patch?.content !== undefined) patch.content = b.patch.content;
       if (b.patch?.citationStyle !== undefined) patch.citationStyle = b.patch.citationStyle === 'author_year' ? 'author_year' : 'vancouver';
       if (b.patch?.bilingual) {
-        const { enabled, sourceLang, targetLang, journalStyle, sourceMarkdown, autoSync } = b.patch.bilingual;
-        const draft = { enabled, sourceLang, targetLang, journalStyle, sourceMarkdown, autoSync };
+        const {
+          mode, enabled, primaryLang, secondaryLang, primaryLangPref, secondaryLangPref, secondaryMarkdown,
+          sourceLang, targetLang, journalStyle, sourceMarkdown, autoSync
+        } = b.patch.bilingual;
+        const draft = {
+          mode, enabled, primaryLang, secondaryLang, primaryLangPref, secondaryLangPref, secondaryMarkdown,
+          sourceLang, targetLang, journalStyle, sourceMarkdown, autoSync
+        };
         const previous = doc.bilingual || {};
         patch.bilingual = { ...previous, ...Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== undefined)) };
-        const changed = ['sourceLang', 'targetLang', 'journalStyle', 'sourceMarkdown']
+        if (patch.bilingual.mode === 'primary_secondary' && patch.bilingual.secondaryMarkdown !== undefined) {
+          patch.bilingual.sourceMarkdown = patch.bilingual.secondaryMarkdown;
+          patch.bilingual.sourceLang = patch.bilingual.secondaryLang || patch.bilingual.sourceLang;
+          patch.bilingual.targetLang = patch.bilingual.primaryLang || patch.bilingual.targetLang;
+        }
+        const changed = ['primaryLang', 'secondaryLang', 'primaryLangPref', 'secondaryLangPref', 'secondaryMarkdown', 'sourceLang', 'targetLang', 'journalStyle', 'sourceMarkdown']
           .some(key => patch.bilingual[key] !== previous[key]);
         if (changed || (patch.content && patch.bilingual.enabled)) patch.bilingual.needsSync = true;
       } else if (patch.content && doc.bilingual?.enabled) {
@@ -591,11 +602,19 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
     }
     if (cmd === 'bilingual' && method === 'POST') {
       const b = await body(req);
-      return json(res, await bilingualSyncDocument(projectId, id, b, 'human'));
+      const ac = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+      return json(res, await bilingualSyncDocument(projectId, id, { ...b, signal: ac.signal }, 'human'));
     }
     if (cmd === 'save-file' && method === 'POST') {
       const b = await body(req);
-      return json(res, await saveManuscriptAsProjectFile(projectId, id, b.format || 'html', b.folderId, 'human'), 201);
+      return json(res, await saveManuscriptAsProjectFile(projectId, id, b.format || 'html', b.folderId, 'human', {
+        variant: b.variant || 'primary',
+        theme: b.theme,
+        overwriteFileId: b.overwriteFileId,
+        allowStale: Boolean(b.allowStale),
+        staleReason: b.staleReason || ''
+      }), 201);
     }
     if (cmd === 'analysis' && method === 'POST') {
       const b = await body(req);
@@ -643,12 +662,14 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
     }
     if (cmd === 'export' && method === 'GET') {
       const fmt = u.searchParams.get('format') || 'docx';
+      const variant = u.searchParams.get('variant') || 'primary';
       const out = await exportManuscriptByFormat(id, fmt, {
+        variant,
         allowStale: u.searchParams.get('allowStale') === 'true',
         staleReason: u.searchParams.get('staleReason') || '',
         actor: 'human'
       });
-      return binary(res, out.buffer, out.mime, `${doc.title}.${out.ext}`, true);
+      return binary(res, out.buffer, out.mime, `${out.filenameBase || doc.title}.${out.ext}`, true);
     }
   }
   if (area === 'files') {
@@ -685,6 +706,14 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
         return json(res, { error: '无法定位该文件的本地副本。', code: 'local_file_unavailable' }, 404);
       }
       return json(res, { ok: true });
+    }
+    if (id && cmd === 'convert-to-document' && method === 'POST') {
+      const f = owned('document_file', id, projectId);
+      if (f.privacyMode === 'schema_only' || (f.sourceId && (() => { try { return sourceProtection(f.sourceId).privacyMode === 'schema_only'; } catch { return false; } })())) {
+        assertUiAdminRequest(req, '将受保护附件转化为站内原生研究文稿');
+      }
+      const b = await body(req);
+      return json(res, await convertFileToNativeDocument(projectId, id, { title: b?.title, folderId: b?.folderId }, 'human'), 201);
     }
     if (id && cmd === 'pptx-theme' && method === 'PATCH') {
       const b = await body(req);

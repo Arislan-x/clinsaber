@@ -304,16 +304,28 @@ export function formatAnalysisSummary(a, language = 'zh-CN') {
 
 function updateDraftAnalysis(doc, analysis) {
   if (!doc.bilingual) return {};
+  const isPriSec = doc.bilingual.mode === 'primary_secondary';
+  const rawMd = isPriSec
+    ? (typeof doc.bilingual.secondaryMarkdown === 'string' ? doc.bilingual.secondaryMarkdown : (doc.bilingual.sourceMarkdown || ''))
+    : (doc.bilingual.sourceMarkdown || '');
+  if (isPriSec && !rawMd.trim()) return {};
   const prefix = `【统计快照 · ${analysis.name}】`;
-  const summary = formatAnalysisSummary(analysis, doc.bilingual.sourceLang);
+  const lang = isPriSec ? (doc.bilingual.secondaryLang || doc.bilingual.sourceLang) : doc.bilingual.sourceLang;
+  const summary = formatAnalysisSummary(analysis, lang);
   let found = false;
-  const lines = (doc.bilingual.sourceMarkdown || '').split(/\r?\n/).map(line => {
+  const lines = rawMd.split(/\r?\n/).map(line => {
     if (!line.startsWith(prefix)) return line;
     found = true;
     return summary;
   });
-  const sourceMarkdown = found ? lines.join('\n') : [lines.join('\n').trimEnd(), summary].filter(Boolean).join('\n\n');
-  return { bilingual: { ...doc.bilingual, sourceMarkdown } };
+  const updatedMd = found ? lines.join('\n') : [lines.join('\n').trimEnd(), summary].filter(Boolean).join('\n\n');
+  return {
+    bilingual: {
+      ...doc.bilingual,
+      sourceMarkdown: updatedMd,
+      ...(isPriSec ? { secondaryMarkdown: updatedMd } : {})
+    }
+  };
 }
 
 function buildLinkSnapshot(a) {
@@ -406,8 +418,20 @@ export function insertCitation(id, paperId, expectedVersion, actor = 'human') {
   const inlineRef = style === 'author_year'
     ? `（${firstAuthor}${String(p.authors || '').includes(',') ? ' et al.' : ''}, ${p.year || 'n.d.'}）`
     : `[${index}] ${p.title} (${p.year}).`;
-  const nextBilingual = d.bilingual?.enabled && typeof d.bilingual.sourceMarkdown === 'string'
-    ? { bilingual: { ...d.bilingual, sourceMarkdown: `${d.bilingual.sourceMarkdown.trimEnd()}\n\n${inlineRef}\n` } }
+  const isPriSec = d.bilingual?.mode === 'primary_secondary';
+  const curCompanionMd = isPriSec
+    ? (typeof d.bilingual?.secondaryMarkdown === 'string' ? d.bilingual.secondaryMarkdown : d.bilingual?.sourceMarkdown)
+    : d.bilingual?.sourceMarkdown;
+  const shouldSyncCompanion = d.bilingual?.enabled && typeof curCompanionMd === 'string' && (!isPriSec || curCompanionMd.trim().length > 0);
+  const appendedCompanion = shouldSyncCompanion ? `${curCompanionMd.trimEnd()}\n\n${inlineRef}\n` : '';
+  const nextBilingual = shouldSyncCompanion
+    ? {
+        bilingual: {
+          ...d.bilingual,
+          sourceMarkdown: appendedCompanion,
+          ...(isPriSec ? { secondaryMarkdown: appendedCompanion } : {})
+        }
+      }
     : {};
   return saveDocument(id, {
     content: { ...d.content, content: [...(d.content.content || []), { type: 'paragraph', content: [{ type: 'text', text: inlineRef }] }] },
@@ -429,7 +453,7 @@ export async function exportDocx(id, options = {}) {
     });
     if (freshnessCheck.overridden) overrideReason = freshnessCheck.staleReason;
   }
-  const normalizedContent = upgradeLegacyMarkdownDoc(d.content);
+  const normalizedContent = upgradeLegacyMarkdownDoc(options.contentOverride || d.content);
   const children = [];
   function text(node) {
     if (!node) return '';
@@ -492,15 +516,17 @@ function loadProviderProfilesMap() {
   const raw = get('settings', 'provider_profiles')?.profiles;
   const map = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
   const current = get('settings', 'provider');
-  if (current?.baseUrl && current?.model) {
-    const curKey = providerProfileKey(current.baseUrl, current.model);
-    if (curKey) {
-      const existing = map[curKey];
-      if (!existing) {
-        const { version: _v, id: _id, ...cleanCurrent } = current;
-        map[curKey] = { ...cleanCurrent, id: curKey, updatedAt: current.updatedAt || new Date().toISOString() };
-      } else if (current.connectionTest && !existing.connectionTest) {
-        map[curKey] = { ...existing, connectionTest: current.connectionTest };
+  for (const activeSlot of [current, get('settings', 'translation_provider')]) {
+    if (activeSlot?.baseUrl && activeSlot?.model) {
+      const curKey = providerProfileKey(activeSlot.baseUrl, activeSlot.model);
+      if (curKey) {
+        const existing = map[curKey];
+        if (!existing) {
+          const { version: _v, id: _id, enabled: _en, ...cleanSlot } = activeSlot;
+          map[curKey] = { ...cleanSlot, id: curKey, updatedAt: activeSlot.updatedAt || new Date().toISOString() };
+        } else if (activeSlot.connectionTest && !existing.connectionTest) {
+          map[curKey] = { ...existing, connectionTest: activeSlot.connectionTest };
+        }
       }
     }
   }
@@ -520,7 +546,9 @@ export function recordProfileConnectionTest(providerRecord, connectionTest) {
 
 export function publicSettings() {
   const s = get('settings', 'provider') || {};
+  const ts = get('settings', 'translation_provider') || {};
   const activeKey = providerProfileKey(s.baseUrl, s.model);
+  const transKey = providerProfileKey(ts.baseUrl, ts.model);
   const map = loadProviderProfilesMap();
   const profiles = Object.values(map)
     .filter(p => p && p.baseUrl && p.model)
@@ -542,9 +570,11 @@ export function publicSettings() {
         allowInsecureHttp: p.allowInsecureHttp === true,
         connectionStatus: p.connectionTest ? (p.connectionTest.ok ? 'connected' : 'failed') : 'untested',
         connectionError: p.connectionTest?.error || '',
-        active: Boolean(activeKey && id === activeKey)
+        active: Boolean(activeKey && id === activeKey),
+        translationActive: Boolean(ts.enabled && transKey && id === transKey)
       };
     });
+  const usingDedicatedTranslation = Boolean(ts.enabled && isProviderConfigured(ts));
   return {
     baseUrl: s.baseUrl || '',
     model: s.model || '',
@@ -559,12 +589,38 @@ export function publicSettings() {
     allowInsecureHttp: s.allowInsecureHttp === true,
     connectionStatus: s.connectionTest ? (s.connectionTest.ok ? 'connected' : 'failed') : 'untested',
     connectionError: s.connectionTest?.error || '',
-    profiles
+    profiles,
+    translation: {
+      enabled: Boolean(ts.enabled),
+      usingDedicated: usingDedicatedTranslation,
+      effectiveModel: usingDedicatedTranslation ? (ts.model || '') : (s.model || ''),
+      baseUrl: ts.baseUrl || '',
+      model: ts.model || '',
+      hasKey: !!ts.apiKey,
+      configured: isProviderConfigured(ts),
+      wireApi: ts.wireApi || 'chat_completions',
+      reasoningEffort: ts.reasoningEffort || 'default',
+      storeResponses: ts.storeResponses === true,
+      requiresApiKey: ts.requiresApiKey !== false,
+      hasHeaders: !!Object.keys(ts.headers || {}).length,
+      headerNames: Object.keys(ts.headers || {}),
+      allowInsecureHttp: ts.allowInsecureHttp === true,
+      connectionStatus: ts.connectionTest ? (ts.connectionTest.ok ? 'connected' : 'failed') : 'untested',
+      connectionError: ts.connectionTest?.error || ''
+    }
   };
 }
 
 export function saveSettings(input = {}) {
   const map = loadProviderProfilesMap();
+  const isTranslationTarget = input?.target === 'translation';
+  const slotKey = isTranslationTarget ? 'translation_provider' : 'provider';
+
+  if (isTranslationTarget && input.enabled === false && !input.baseUrl && !input.activateProfileId && !input.deleteProfileId) {
+    const prevTrans = get('settings', 'translation_provider') || {};
+    put('settings', 'translation_provider', { ...prevTrans, enabled: false });
+    return publicSettings();
+  }
 
   if (typeof input.deleteProfileId === 'string' && input.deleteProfileId.trim()) {
     const targetId = input.deleteProfileId.trim();
@@ -581,6 +637,10 @@ export function saveSettings(input = {}) {
       } else {
         put('settings', 'provider', {});
       }
+    }
+    const curTrans = get('settings', 'translation_provider') || {};
+    if (providerProfileKey(curTrans.baseUrl, curTrans.model) === targetId) {
+      put('settings', 'translation_provider', { enabled: false });
     }
     return publicSettings();
   }
@@ -599,7 +659,7 @@ export function saveSettings(input = {}) {
     map[targetId] = updatedEntry;
     put('settings', 'provider_profiles', { profiles: map });
     const { id: _id, ...activeRecord } = updatedEntry;
-    put('settings', 'provider', activeRecord);
+    put('settings', slotKey, isTranslationTarget ? { ...activeRecord, enabled: input.enabled !== false } : activeRecord);
     return publicSettings();
   }
 
@@ -611,7 +671,8 @@ export function saveSettings(input = {}) {
         .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
         .find(p => p?.baseUrl && cleanBaseUrl(p.baseUrl).toLowerCase() === cleanUrlLower && (p.apiKey || Object.keys(p.headers || {}).length > 0))
     : undefined;
-  const fallbackOld = exactSaved || sameGatewaySaved || {};
+  const slotExisting = get('settings', slotKey) || {};
+  const fallbackOld = exactSaved || sameGatewaySaved || slotExisting;
   const normalized = normalizeProvider(input, fallbackOld);
   const finalKey = providerProfileKey(normalized.baseUrl, normalized.model);
   const sameConn = Boolean(
@@ -633,7 +694,7 @@ export function saveSettings(input = {}) {
   map[finalKey] = nextEntry;
   put('settings', 'provider_profiles', { profiles: map });
   const { id: _id, ...activeRecord } = nextEntry;
-  put('settings', 'provider', activeRecord);
+  put('settings', slotKey, isTranslationTarget ? { ...activeRecord, enabled: input.enabled !== false } : activeRecord);
   return publicSettings();
 }
 
@@ -650,6 +711,7 @@ export function systemContext(projectId = 'followup') {
 4. 表格处理与生成铁律（原始数据库扩列 + 项目表格集投影）：当医生要求对现有表格进行处理并「生成一个表格 / 生成入组评估表 / 整理汇总表 / 增加判读列」时，**严禁调用 document_create 生成文稿来替代数据表**！标准操作是调用 \`data_enrich_and_project\`（为底层原始库每行扩充派生列并投影为目标项目表）或 \`data_precipitate_table\`（生成独立中间/汇总数据表）。仅当医生要求撰写论文、统计报告或综述时才写入「文稿」。
 5. 院内私有数据合规边界：若数据源启用了【隐私保护（schema_only）】，data_read 仅返回结构与脱敏分布；请直接调用 data_clean_and_precipitate、analysis_run、analysis_r 或 scistat_run 在本机本地完成计算与中间表沉淀。
 6. 显式证据与过程中核验（Checkpoints）：区分【指南/临床在用标准（in_use）】与【前沿/在野探索（exploratory）】；若返回 checkpointPending=true，说明开启了【写前核验】，请清晰说明拟执行的修改依据与影响范围，等待医生批准。
-7. 零提示词习惯与自进化工作站能力：无需医生额外提醒，主动执行独立患者单元核查、中间数据表落库及 Git 提交；当医生用母语（如中文）起草或修改观点并需要英文正文时，调用双语同步工具保持统计快照与文献引用不断裂；当医生提出清晰的高阶定制分析需求时，优先通过 skill_forge / plugin_forge 在本地沙箱自测验证并沉淀为跨项目可复用工具；支持站内多格式生成（Word/TXT/PPT/HTML源码）及带隐私门控的站内邮件投递。
+7. 文稿库双层资产分工（原生研究文稿 vs 带格式文件）：站内【原生研究文稿（document）】支持人机协同富文本/三线表编辑、1:1 双语同构同步（\`document_bilingual_sync\`）、引文、Git 版本与统计快照血缘（绝非静态 Word）；带格式库文件（\`document_file\`）中，\`md / html / txt\` 为代码原生（人机均可直接编辑，AI 用 \`html_file_create_or_edit\`），而 \`docx / pptx\` 在站内为人工只读预览，但 **AI 可直接通过 \`office_file_edit\`（对 .docx/.pptx 执行原包无损改字，或新建/追加/重写 .docx）与 \`presentation_build\`（构建/重排 .pptx）编辑文件**；当医生希望对已导入的 \`.docx\` 执行中英文双语翻译、人工直接编辑或绑定统计血缘时，调用 \`file_convert_to_document\` 将其高保真转化为原生研究文稿。
+8. 零提示词习惯与自进化工作站能力：无需医生额外提醒，主动执行独立患者单元核查、中间数据表落库及 Git 提交；当医生提出清晰的高阶定制分析需求时，优先通过 skill_forge / plugin_forge 在本地沙箱自测验证并沉淀为跨项目可复用工具；支持站内多格式导出交付及带隐私门控的站内邮件投递。
 当前全局版本：${JSON.stringify(versions())}。`;
 }

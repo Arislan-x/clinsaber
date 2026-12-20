@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Activity, ArrowUp, Blocks, BookOpen, BrainCircuit, ChartNoAxesCombined, Check, Clock, Cpu, Database, FileText,
+  Activity, ArrowUp, Blocks, BookOpen, BrainCircuit, ChartNoAxesCombined, Check, ChevronRight, Clock, Cpu, Database, FileText,
   Flame, FolderOpen, Globe, History, Languages, LoaderCircle, Mail,
-  MessageSquare, PanelLeftClose, PanelLeftOpen, Play, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck,
+  MessageSquare, PanelLeftClose, Play, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck,
   Sparkles, Square, Table2, Trash2, Wrench, X
 } from 'lucide-react';
 import { api } from './api';
@@ -33,7 +33,7 @@ import {
   useI18n
 } from './i18n';
 import PaneResizeHandle, { paneIds } from './PaneResizeHandle';
-import { ClinSaberMark, ClinSaberPandaCompanion } from './BrandMarks';
+import { ClinSaberMark, ClinSaberPandaCompanion, ClinSaberPandaIcon } from './BrandMarks';
 
 const defaultView = () => {
   const v = new URLSearchParams(location.search).get('view');
@@ -100,7 +100,18 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const [pending, setPending] = useState('');
   const [collapsed, setCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('clinsaber-sidebar-collapsed') === '1'; } catch { return false; }
+  });
   const [drawer, setDrawer] = useState(false);
+
+  function toggleSidebarCollapsed(next?: boolean) {
+    setSidebarCollapsed(prev => {
+      const val = next ?? !prev;
+      try { localStorage.setItem('clinsaber-sidebar-collapsed', val ? '1' : '0'); } catch { /* ignore */ }
+      return val;
+    });
+  }
   const [analysisJump, setAnalysisJump] = useState<string | null>(null);
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string | null>(null);
 
@@ -273,6 +284,16 @@ export default function App() {
           else setLiveStream({ thinking: pkt.thinking || '', text: pkt.text || '' });
         }
       } catch (e) { console.warn('Malformed agent_stream event ignored', e); }
+    });
+    stream.addEventListener('bilingual_stream', e => {
+      try {
+        window.dispatchEvent(new CustomEvent('clinsaber:bilingual-stream', { detail: JSON.parse(e.data) }));
+      } catch (err) { console.warn('Malformed bilingual_stream event ignored', err); }
+    });
+    stream.addEventListener('local_mt_deploy', e => {
+      try {
+        window.dispatchEvent(new CustomEvent('clinsaber:local-mt-deploy', { detail: JSON.parse(e.data) }));
+      } catch (err) { console.warn('Malformed local_mt_deploy event ignored', err); }
     });
     return () => { clearTimeout(timer); stream.close(); };
   }, [reloadState, reloadChat, reloadProjects, reloadCatalog]);
@@ -615,19 +636,30 @@ export default function App() {
   const activeAutonomy: AutonomyMode = current?.policy?.autonomyMode || (current?.policy?.checkpointMode ? 'copilot' : 'guided');
 
   return (
-    <div className={'app multi-project ' + (collapsed ? 'chat-collapsed' : '')} data-view={view}>
-      <aside className="sidebar project-sidebar" id={paneIds.projects}>
+    <div className={'app multi-project' + (collapsed ? ' chat-collapsed' : '') + (sidebarCollapsed ? ' sidebar-collapsed' : '')} data-view={view}>
+      <aside className="sidebar project-sidebar" id={paneIds.projects} aria-hidden={sidebarCollapsed || undefined}>
         <div className="sidebar-brand-row" title={t('ClinSaber · AI 原生临床科研工作站', 'ClinSaber · Clinician Research Studio')}>
           <span className="mini-logo brand-hex-logo" aria-hidden="true"><ClinSaberMark size={39} /></span>
           <div className="sidebar-brand-copy">
             <strong>ClinSaber</strong>
             <small>{t('AI 原生临床科研工作站', 'Clinician Research Studio')}</small>
           </div>
+          <button
+            type="button"
+            className="icon-button sidebar-collapse-btn"
+            aria-expanded={!sidebarCollapsed}
+            aria-controls={paneIds.projects}
+            aria-label={t('收起项目侧栏', 'Collapse Projects sidebar')}
+            title={t('收起项目与会话侧栏', 'Collapse Projects & Sessions sidebar')}
+            onClick={() => toggleSidebarCollapsed(true)}
+          >
+            <PanelLeftClose size={16} />
+          </button>
         </div>
         <button className="icon-button compact-projects" aria-label={t('项目与会话', 'Projects & Sessions')} onClick={() => setDrawer(!drawer)}><FolderOpen size={20} /></button>
         <nav className={'project-navigation ' + (drawer ? 'open' : '')} aria-label={t('项目与会话', 'Projects & Sessions')} onContextMenu={e => menu.open(e, [{ label: t('新建项目', 'New Project'), icon: <Plus size={14} />, run: () => setForm('new') }])}>
           <div className="project-nav-title">
-            {t('课题与会话', 'Projects')}
+            <span className="project-nav-title-text">{t('课题与会话', 'Projects')}</span>
             <button className="icon-button" aria-label={t('新建项目', 'New Project')} title={t('新建研究课题', 'New Research Project')} onClick={() => setForm('new')}><Plus size={16} /></button>
           </div>
           <ul className="project-tree">
@@ -760,23 +792,43 @@ export default function App() {
           </button>
         </div>
       </aside>
-      <PaneResizeHandle
-        key={`projects-${current?.project.id ?? ''}`}
-        pane="projects"
-        label={t('调整课题侧栏宽度', 'Resize project sidebar')}
-      />
+      {!sidebarCollapsed && (
+        <PaneResizeHandle
+          key={`projects-${current?.project.id ?? ''}`}
+          pane="projects"
+          label={t('调整项目侧栏宽度', 'Resize Projects sidebar')}
+        />
+      )}
 
       <header className="topbar">
         <div className="breadcrumbs">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              className="reopen-pane-pill reopen-projects-pill"
+              aria-expanded={false}
+              aria-controls={paneIds.projects}
+              title={t('展开项目与会话侧栏（含全局设置）', 'Expand Projects & Sessions sidebar (and Settings)')}
+              onClick={() => toggleSidebarCollapsed(false)}
+            >
+              <ClinSaberMark size={18} />
+              <span>{t('项目', 'Projects')}</span>
+              <ChevronRight size={13} className="reopen-pill-chevron" />
+            </button>
+          )}
           {collapsed && (
             <button
               type="button"
-              className="button compact reopen-agent-pill"
-              title={t('展开 ClinSaber 智能体面板', 'Expand ClinSaber Agent')}
+              className="reopen-pane-pill reopen-agent-pill"
+              aria-expanded={false}
+              aria-controls={paneIds.agent}
+              title={t('展开研究智能体对话面板 (Copilot)', 'Expand Research Agent Copilot')}
               onClick={() => setCollapsed(false)}
             >
-              <PanelLeftOpen size={13} />
-              <span>ClinSaber</span>
+              <ClinSaberPandaIcon size={17} />
+              <span>Copilot</span>
+              {pendingCheckpointsCount > 0 && <small className="reopen-pill-badge">{pendingCheckpointsCount}</small>}
+              <ChevronRight size={13} className="reopen-pill-chevron" />
             </button>
           )}
           {project && (

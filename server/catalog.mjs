@@ -70,7 +70,9 @@ export function catalogState() {
             toolKey: item.toolKey,
             tag: kind === 'file'
               ? item.format?.toUpperCase()
-              : kind === 'paper'
+              : kind === 'document'
+                ? '原生'
+                : kind === 'paper'
                 ? (paper.journal ? String(paper.journal).slice(0, 18) : String(paper.year || ''))
                 : kind === 'tool' && isBuiltin
                   ? '内置'

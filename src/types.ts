@@ -84,7 +84,13 @@ export interface AnalysisLinkSnapshot {
 export type AutonomyMode = 'guided' | 'copilot' | 'manual';
 
 export interface BilingualConfig {
+  mode?: 'primary_secondary';
   enabled: boolean;
+  primaryLang?: string;
+  secondaryLang?: string;
+  primaryLangPref?: string;
+  secondaryLangPref?: string;
+  secondaryMarkdown?: string;
   sourceLang: string;
   targetLang: string;
   journalStyle?: 'nature' | 'nejm' | 'clinical';
@@ -105,6 +111,8 @@ export interface Manuscript {
   analysisIds: string[];
   analysisLinks?: Record<string, AnalysisLinkSnapshot>;
   citationIds?: string[];
+  sourceFileId?: string;
+  sourceFileTitle?: string;
   updated: string;
   folderId?: string | null;
 }
@@ -287,6 +295,89 @@ export interface SavedModelProfile {
   connectionStatus: 'untested' | 'connected' | 'failed';
   connectionError: string;
   active: boolean;
+  translationActive?: boolean;
+}
+export interface TranslationProviderSettings {
+  enabled: boolean;
+  usingDedicated: boolean;
+  effectiveModel: string;
+  baseUrl: string;
+  model: string;
+  hasKey: boolean;
+  configured: boolean;
+  wireApi: 'responses' | 'chat_completions';
+  reasoningEffort: string;
+  storeResponses: boolean;
+  requiresApiKey: boolean;
+  hasHeaders: boolean;
+  headerNames: string[];
+  allowInsecureHttp: boolean;
+  connectionStatus: 'untested' | 'connected' | 'failed';
+  connectionError: string;
+}
+export interface LocalMtModelCompatibility {
+  alreadyInstalled: boolean;
+  installedTag: string | null;
+  canDeploy: boolean;
+  tier: 'optimal_gpu' | 'compatible_cpu' | 'blocked';
+  executionMode: string;
+  reasonZh: string;
+  reasonEn: string;
+}
+export interface LocalMtCatalogItem {
+  id: string;
+  tag: string;
+  nameZh: string;
+  nameEn: string;
+  paramsLabel: string;
+  diskGB: number;
+  minVramGB: number;
+  minRamGB: number;
+  minFreeRamGB: number;
+  sourceLabelZh: string;
+  sourceLabelEn: string;
+  descZh: string;
+  descEn: string;
+  compatibility: LocalMtModelCompatibility;
+}
+export interface LocalMtEnvironmentReport {
+  checkedAt: string;
+  platform: string;
+  arch: string;
+  cpu: { model: string; cores: number };
+  memory: { totalGB: number; freeGB: number };
+  gpu: {
+    detected: boolean;
+    accelerated: boolean;
+    vendor: string;
+    name: string;
+    vramTotalGB: number;
+    vramFreeGB: number;
+    driver: string;
+    unifiedMemory: boolean;
+    count: number;
+  };
+  disk: { path: string; freeGB: number; totalGB: number };
+  runtime: {
+    engine: string;
+    installed: boolean;
+    binaryPath: string;
+    version: string;
+    serviceRunning: boolean;
+    apiBaseUrl: string;
+    downloadUrl: string;
+  };
+  installedModels: { name: string; sizeGB: number | null; modifiedAt: string; source: string }[];
+  overallReady: boolean;
+  recommendedTag: string | null;
+  catalog: LocalMtCatalogItem[];
+  activeDeployment: {
+    tag: string;
+    stage: string;
+    percent: number;
+    detailZh: string;
+    detailEn: string;
+  } | null;
 }
 export interface Settings {
   baseUrl: string;
@@ -303,6 +394,7 @@ export interface Settings {
   connectionStatus: 'untested' | 'connected' | 'failed';
   connectionError: string;
   profiles?: SavedModelProfile[];
+  translation?: TranslationProviderSettings;
 }
 export interface ChatSession {
   session_id: string;
