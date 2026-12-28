@@ -3,11 +3,13 @@ import react from '@vitejs/plugin-react';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+// @ts-expect-error Shared with the uncompiled Node backend.
+import { resolveDataDir } from './server/data-paths.mjs';
 
 function readOrInitUiToken() {
   const envToken = String(process.env.CLINSABER_UI_TOKEN || '').trim();
   if (envToken.length >= 16) return envToken;
-  const dataDir = process.env.CLINSABER_DATA_DIR || process.env.MEDAGI_DATA_DIR || path.resolve('.data');
+  const dataDir = resolveDataDir(process.cwd());
   const tokenPath = path.join(dataDir, 'ui-session.token');
   try {
     if (existsSync(tokenPath)) {

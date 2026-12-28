@@ -7681,3 +7681,8 @@ html[data-theme="dark"] .topbar[data-desktop] .desktop-power:hover { color: #ffa
 .desktop-exit::backdrop { background: #16281e55; }
 .desktop-exit p { margin: 12px 0; line-height: 1.65; font-size: 14px; }
 .desktop-exit .modal-actions { flex-wrap: wrap; }
+.desktop-services, .desktop-service-actions { flex-wrap: wrap; }
+.desktop-service-actions { display: flex; align-items: center; gap: 6px; }
+.desktop-services input[type="checkbox"] { accent-color: var(--green); vertical-align: middle; }
+.modal.desktop-exit.native-file-preview { width: min(850px, 92vw); overflow-wrap: anywhere; }
+.native-file-preview pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; line-height: 1.8; }

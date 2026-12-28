@@ -45,7 +45,13 @@ try {
     appVersion: version, electronVersion: pkg.devDependencies.electron,
     icon: windows ? path.join(root, 'public/brand/clinsaber.ico') : undefined,
     asar: false, prune: false, overwrite: true,
-    ...(platform === 'darwin' ? { osxSign: { identity: '-' } } : {})
+    ...(platform === 'darwin' ? {
+      extendInfo: { CFBundleDocumentTypes: [{
+        CFBundleTypeName: 'ClinSaber Manuscript', CFBundleTypeExtensions: ['csmd'],
+        CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Owner'
+      }] },
+      osxSign: { identity: process.env.CSC_NAME || '-' }
+    } : {})
   });
   console.log(paths.join('\n'));
 } finally {

@@ -1,0 +1,81 @@
+name: Desktop builds
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/desktop-*']
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: windows-2025, arch: x64 }
+          - { host: windows-11-arm, arch: arm64 }
+          - { host: macos-15, arch: arm64 }
+          - { host: macos-15-intel, arch: x64 }
+          - { host: ubuntu-24.04, arch: x64 }
+          - { host: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: ${{ matrix.arch }}
+      - name: Verify native runtime
+        run: node -e "if (process.arch !== process.env.ARCH) process.exit(1)"
+      - name: Install pnpm
+        run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - name: Install R
+        if: runner.os != 'Linux'
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - name: Install Linux runtime
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y r-base-core xvfb libgtk-3-0t64 libasound2t64
+      - run: node --test tests/desktop.test.mjs tests/desktop-services.test.mjs
+      - run: pnpm desktop:package
+      - name: Test packaged app
+        if: runner.os != 'Linux'
+        run: pnpm desktop:test
+      - name: Test Linux app
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm desktop:test
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & $iscc /Q /DAppVersion=$v /DArch=$env:ARCH scripts/windows.iss
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          hdiutil create -volname ClinSaber -srcfolder "release/ClinSaber-v$version/ClinSaber-darwin-$ARCH" -format UDZO "release/ClinSaber-v$version-macOS-$ARCH.dmg"
+      - name: Debian package
+        if: runner.os == 'Linux'
+        run: node scripts/package-linux.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClinSaber-${{ matrix.host }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.deb

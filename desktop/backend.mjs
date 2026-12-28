@@ -79,12 +79,12 @@ export async function startBackend({ root, dataDir, port, onUnexpectedExit }) {
   return {
     origin,
     owned: true,
-    async shutdown() {
+    async shutdown(cancel = false) {
       if (exited) return 'stopped';
       if (pending || !child.connected) return 'busy';
       return new Promise(resolve => {
         pending = resolve;
-        child.send({ type: 'shutdown' });
+        child.send({ type: 'shutdown', cancel });
       });
     }
   };

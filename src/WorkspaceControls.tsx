@@ -3,7 +3,7 @@ import { X, LoaderCircle, Check, Search, Plus, BookOpen, ChevronRight, Trash2, L
 import type { Settings, LocalMtEnvironmentReport, Paper, Row, Field, Filter, FilterRule, Source, ProjectTable, SpreadsheetInspectResult, WorkspaceState, Catalog, ZoteroStatus, McpBridgeStatus } from './types';
 import { api, apiRequest, localizeServerText } from './api';
 import { followupStatuses, formatCompactTime, useI18n, type UILang } from './i18n';
-import { DesktopSetting } from './DesktopControls';
+import { DesktopServices, DesktopSetting } from './DesktopControls';
 import { version as appVersion } from '../package.json';
 import { parseClientSpreadsheet } from './spreadsheet-client';
 
@@ -1898,6 +1898,7 @@ export function SettingsDialog({
                 </div>
                 <span className="cgpt-kbd-hint">v{appVersion}</span>
               </div>
+              <DesktopServices />
 
               <div className="cgpt-row">
                 <div className="cgpt-row-info">

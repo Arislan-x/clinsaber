@@ -42,6 +42,10 @@ const independentUnitPresets = new Set([
 ]);
 const analysisAttemptKey = dataset => JSON.stringify([dataset.fingerprint, dataset.version, dataset.table.filter]);
 export function rPath() { const local = path.join(root, '.runtime', 'R', 'bin', 'Rscript.exe'); return process.env.RSCRIPT_PATH || (existsSync(local) ? local : 'Rscript'); }
+const activeR = new Set();
+export function cancelAnalyses() {
+  for (const child of activeR) child.kill();
+}
 export function executeR(script, directory) {
   const file = path.join(directory, 'analysis.R'); writeFileSync(file, withPlotDevices(script), 'utf8');
   return new Promise((resolve, reject) => {
@@ -51,6 +55,8 @@ export function executeR(script, directory) {
       environment.LC_ALL = 'English_United States.utf8';
     }
     const child = spawn(rPath(), ['--vanilla', file], { cwd: directory, windowsHide: true, env: environment });
+    activeR.add(child);
+    child.once('close', () => activeR.delete(child));
     let output = ''; let settled = false;
     const timer = setTimeout(() => { child.kill(); finish(new Error('分析超过 120 秒，已停止。')); }, 120000);
     function finish(error) { if (settled) return; settled = true; clearTimeout(timer); error ? reject(error) : resolve(output); }
@@ -300,7 +306,7 @@ export async function rerunAnalysis(projectId, id, overrides = {}, actor = 'huma
 }
 
 let syncing = false;
-export function analysisBusy() { return syncing || running.size > 0; }
+export function analysisBusy() { return syncing || running.size > 0 || activeR.size > 0; }
 export async function synchronizeAnalyses() {
   if (syncing) return;
   syncing = true;

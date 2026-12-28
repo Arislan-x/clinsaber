@@ -1,3 +1,4 @@
+import './instance.mjs';
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import Papa from 'papaparse';
 import { root, dataDir, get, list, put, history, versions, events, messages, sessions, createChatSession, addMessage, chatSession } from './store.mjs';
 import { ensureDatabase, readData, updateRow, addRow, addField, importRows } from './baserow.mjs';
-import { analyses, runAnalysis, synchronizeAnalyses, analysisBusy } from './analysis.mjs';
+import { analyses, runAnalysis, synchronizeAnalyses, analysisBusy, cancelAnalyses } from './analysis.mjs';
 import { addPaper, updatePaper, searchPubMed, saveDocument, appendAnalysis, insertCitation, exportDocx, publicSettings, saveSettings } from './domain.mjs';
 import { callTool, buildAcriManifest, getActiveUiProjectId, getMcpBridgeStatus, touchMcpSession, recordExternalToolStep } from './tools.mjs';
 import { runAgent, testProvider, agentStatus, stopEngine, currentAgentRun, recordAgentStep } from './agent.mjs';
@@ -309,8 +310,15 @@ process.on('SIGTERM', shutdown);
 // Only our parent process can request desktop shutdown. A web page or MCP client cannot.
 if (desktop) {
   const busy = () => writes > 0 || analysisBusy() || agentStatus().running || getMcpBridgeStatus().running;
-  process.on('message', message => {
+  process.on('message', async message => {
     if (message?.type !== 'shutdown' || closing) return;
+    if (message.cancel) {
+      stopEngine();
+      cancelAnalyses();
+      cancelLocalMtDeployment();
+      for (let i = 0; i < 50 && busy(); i++) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    if (!process.connected || closing) return;
     if (busy()) process.send({ type: 'busy' });
     else shutdown();
   });

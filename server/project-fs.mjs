@@ -227,16 +227,10 @@ export function getDefaultProjectsParentDir() {
   if (process.env.CLINSABER_PROJECTS_DIR && path.isAbsolute(process.env.CLINSABER_PROJECTS_DIR)) {
     return path.resolve(process.env.CLINSABER_PROJECTS_DIR);
   }
-  const resolvedRoot = path.resolve(root);
-  if (process.platform === 'win32') {
-    if (!/^c:/i.test(resolvedRoot)) {
-      return path.join(resolvedRoot, 'projects');
-    }
-    if (existsSync('D:\\')) {
-      return 'D:\\ClinSaber_Projects';
-    }
-  }
-  return path.join(resolvedRoot, 'projects');
+  if (path.basename(dataDir) !== '.data') return path.join(path.dirname(dataDir), path.basename(dataDir) + '-projects');
+  const oldRoot = path.dirname(dataDir);
+  if (existsSync(path.join(oldRoot, 'projects'))) return path.join(oldRoot, 'projects');
+  return path.join(os.homedir(), 'Documents', 'ClinSaber', 'Projects');
 }
 
 export function saveDefaultProjectsParentDir(parentDir) {

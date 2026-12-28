@@ -1,16 +1,15 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, shell, Tray } from 'electron';
+import { manuscriptArgument, readManuscript, newerRelease } from './services.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { startBackend } from './backend.mjs';
+import { resolveDataDir, selectWorkspace, hasWorkspace } from '../server/data-paths.mjs';
 
 const root = app.getAppPath();
 const windows = process.platform === 'win32';
-const dataDir = path.resolve(process.env.CLINSABER_DATA_DIR || process.env.MEDAGI_DATA_DIR ||
-  path.join(app.isPackaged ? app.getPath('userData') : root, '.data'));
+const explicitDir = Boolean(process.env.CLINSABER_DATA_DIR || process.env.MEDAGI_DATA_DIR);
+const dataDir = resolveDataDir(root);
 const profile = path.join(dataDir, 'desktop');
-if (app.isPackaged) {
-  process.env.CLINSABER_PROJECTS_DIR ||= path.join(app.getPath('documents'), 'ClinSaber', 'Projects');
-}
 mkdirSync(profile, { recursive: true });
 app.setPath('userData', profile);
 app.setName('ClinSaber');
@@ -21,6 +20,20 @@ let tray;
 let backend;
 let quitting = false;
 let configured = false;
+let pendingFile = manuscriptArgument(process.argv.slice(1), process.cwd());
+let fileReady = false;
+
+function deliverFile() {
+  if (!fileReady || !pendingFile || !win || win.isDestroyed()) return;
+  const file = pendingFile;
+  pendingFile = null;
+  show();
+  try {
+    win.webContents.send('desktop:manuscript', readManuscript(file));
+  } catch {
+    dialog.showErrorBox('ClinSaber', '文稿无效、不可读或超过 25 MB / Invalid, inaccessible or oversized manuscript.');
+  }
+}
 
 function show() {
   if (!win || win.isDestroyed()) return;
@@ -29,10 +42,10 @@ function show() {
   win.focus();
 }
 
-async function shutdown() {
+async function shutdown(cancel = false) {
   if (quitting) return;
   quitting = true;
-  if (await backend?.shutdown() === 'busy') {
+  if (await backend?.shutdown(cancel) === 'busy') {
     quitting = false;
     return 'busy';
   }
@@ -59,10 +72,42 @@ async function requestClose(reason) {
 
 function trusted(event) {
   return win && !win.isDestroyed() && event.sender === win.webContents &&
-    event.senderFrame === win.webContents.mainFrame && event.senderFrame.url.split('#')[0] === backend.origin + '/';
+    event.senderFrame === win.webContents.mainFrame && event.senderFrame.url.split(/[?#]/)[0] === backend.origin + '/';
 }
 
 function wireControls() {
+  ipcMain.on('desktop:ready', event => {
+    if (!trusted(event)) return;
+    fileReady = true;
+    deliverFile();
+  });
+  ipcMain.handle('desktop:service', async (event, command) => {
+    if (!trusted(event)) throw new Error('Invalid sender');
+    if (command === 'folder') {
+      if (backend.owned) await shell.openPath(dataDir);
+    } else if (command === 'log' && backend.owned) {
+      const file = path.join(dataDir, 'desktop-server.log');
+      if (await shell.openPath(file)) shell.showItemInFolder(file);
+    } else if (command === 'switch' && !explicitDir && backend.owned) {
+      const choice = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'showHiddenFiles'] });
+      if (choice.canceled) return;
+      const dir = choice.filePaths[0];
+      if (!hasWorkspace(dir)) return 'invalid';
+      const confirm = await dialog.showMessageBox(win, {
+        type: 'question', message: '下次启动时切换资料目录？ / Switch data folder on next launch?',
+        detail: dir, buttons: ['取消 / Cancel', '确认 / Confirm'], defaultId: 0, cancelId: 0
+      });
+      if (confirm.response === 1) { selectWorkspace(dir); return 'selected'; }
+    } else if (command === 'updates') {
+      const response = await net.fetch('https://api.github.com/repos/Arislan-x/clinsaber/releases/latest', {
+        credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error('Update unavailable');
+      return newerRelease(app.getVersion(), (await response.json()).tag_name) || 'current';
+    } else if (command === 'download') {
+      await shell.openExternal('https://github.com/Arislan-x/clinsaber/releases/latest');
+    }
+  });
   ipcMain.on('desktop:configure', (event, dark, showLabel, quitLabel) => {
     if (!trusted(event)) return;
     configured = true;
@@ -78,8 +123,8 @@ function wireControls() {
   ipcMain.on('desktop:hide', event => {
     if (trusted(event) && !quitting) win.hide();
   });
-  ipcMain.handle('desktop:quit', event => {
-    if (trusted(event)) return shutdown();
+  ipcMain.handle('desktop:quit', (event, cancel) => {
+    if (trusted(event)) return shutdown(cancel === true);
     return 'failed';
   });
 }
@@ -102,7 +147,7 @@ async function start() {
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,
-      additionalArguments: backend.owned ? ['--clinsaber-owned'] : []
+      additionalArguments: [...(backend.owned ? ['--clinsaber-owned'] : []), ...(explicitDir ? ['--clinsaber-fixed'] : [])]
     }
   });
   tray = new Tray(icon.resize({ width: 20, height: 20 }));
@@ -122,7 +167,7 @@ async function start() {
   contents.on('will-navigate', event => event.preventDefault());
   contents.on('will-redirect', event => event.preventDefault());
   contents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isInPlace) configured = false;
+    if (details.isMainFrame && !details.isSameDocument && !details.isInPlace) fileReady = configured = false;
   });
   contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   win.on('close', event => {
@@ -137,7 +182,16 @@ async function start() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', show);
+  app.on('second-instance', (_event, argv, cwd) => {
+    show();
+    pendingFile = manuscriptArgument(argv, cwd) || pendingFile;
+    deliverFile();
+  });
+  app.on('open-file', (event, file) => {
+    event.preventDefault();
+    pendingFile = file;
+    deliverFile();
+  });
   app.on('activate', show);
   app.on('before-quit', event => {
     if (quitting || !win) return;

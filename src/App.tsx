@@ -6,7 +6,7 @@ import {
   Sparkles, Square, Table2, Terminal, Trash2, Wrench, X
 } from 'lucide-react';
 import { api, ApiError } from './api';
-import { desktop, DesktopControls } from './DesktopControls';
+import { desktop, DesktopControls, NativeFiles, useDesktopDraft } from './DesktopControls';
 import type { AgentStep, AssetKind, AssetRef, AutonomyMode, Catalog, CatalogItem, ChatMessage, ChatSession, McpBridgeStatus, ProjectSummary, Settings, View, WorkspaceState } from './types';
 import { SettingsDialog, SimpleForm, type SettingsTab } from './WorkspaceControls';
 import Workspace from './Workspace';
@@ -37,7 +37,7 @@ import PaneResizeHandle, { paneIds } from './PaneResizeHandle';
 import { ClinSaberMark, ClinSaberPandaCompanion, ClinSaberPandaIcon } from './BrandMarks';
 
 const defaultView = () => {
-  const v = new URLSearchParams(location.search).get('view');
+  const v = new URLSearchParams(location.search).get('view') || (desktop && localStorage.getItem('clinsaber-view'));
   return ['data', 'literature', 'analysis', 'document', 'browser', 'tools'].includes(v || '') ? (v as View) : 'data';
 };
 
@@ -47,6 +47,10 @@ function updateLocation(project: string, session: string | null, view: View) {
   if (session) url.searchParams.set('session', session); else url.searchParams.delete('session');
   url.searchParams.set('view', view);
   window.history.replaceState(null, '', url);
+  if (desktop) {
+    localStorage.setItem('clinsaber-view', view);
+    localStorage.setItem('clinsaber-session:' + project, session || '');
+  }
 }
 
 function formatComposerModel(settings: Settings | null, fallback: string): { primary: string; secondary: string } {
@@ -76,7 +80,8 @@ export default function App() {
   const menu = useContextMenu();
   const sidebarRenamer = useSlowDoubleClickRename();
   const [projectId, setProjectId] = useState(() => new URLSearchParams(location.search).get('project') || localStorage.getItem('clinsaber-project') || localStorage.getItem('medagi-project') || 'followup');
-  const [sessionId, setSessionId] = useState<string | null>(() => new URLSearchParams(location.search).get('session'));
+  const [sessionId, setSessionId] = useState<string | null>(() => new URLSearchParams(location.search).get('session') ||
+    (desktop && localStorage.getItem('clinsaber-session:' + projectId)) || null);
   const [view, setView] = useState<View>(defaultView);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [state, setState] = useState<WorkspaceState | null>(null);
@@ -88,6 +93,7 @@ export default function App() {
   const [resolvingCp, setResolvingCp] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [draftRefs, setDraftRefs] = useState<Record<string, AssetRef[]>>({});
+  useDesktopDraft(Object.values(drafts).some(d => !!d.trim()));
   const [dropActive, setDropActive] = useState(false);
   const [toast, setToast] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -944,6 +950,7 @@ export default function App() {
             </button>
           )}
           {desktop && <DesktopControls theme={theme} clients={mcpConnectedCount} />}
+          {desktop && projects && catalog && <NativeFiles catalog={catalog} open={openProject} />}
         </div>
       </header>
 

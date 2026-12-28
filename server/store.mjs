@@ -1,11 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
+import { resolveDataDir } from './data-paths.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 
 export const root = path.resolve(import.meta.dirname, '..');
-export const dataDir = process.env.CLINSABER_DATA_DIR || process.env.MEDAGI_DATA_DIR || path.join(root, '.data');
+export const dataDir = resolveDataDir(root);
 mkdirSync(dataDir, { recursive: true });
 export const events = new EventEmitter();
 const dbPath = path.join(dataDir, 'clinsaber.sqlite');

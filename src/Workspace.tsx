@@ -2051,9 +2051,21 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
   const [picks, setPicks] = useState<Partial<Record<View, Pick>>>(() => {
     const firstTable = state.tables.find(t => t.id === 'demo-cohort') || state.tables[0];
     const firstDoc = state.documents[0];
+    const saved: Partial<Record<View, Pick>> = {};
+    if (window.clinSaberDesktop) {
+      try {
+        const last = JSON.parse(localStorage.getItem('clinsaber-picks:' + state.project.id) || '{}');
+        for (const area of Object.keys(last) as View[]) {
+          const item = last[area];
+          if (catalog?.areas[area]?.some(group => group.id === state.project.id &&
+            group.items.some(i => i.assetId === item.id && i.kind === item.kind))) saved[area] = item;
+        }
+      } catch { /* Ignore an invalid local preference. */ }
+    }
     return {
       ...(firstTable ? { data: { kind: 'table', id: firstTable.id } } : {}),
-      ...(firstDoc ? { document: { kind: 'document', id: firstDoc.id } } : {})
+      ...(firstDoc ? { document: { kind: 'document', id: firstDoc.id } } : {}),
+      ...saved
     };
   });
   const [operation, setOperation] = useState<'folder' | 'document' | 'code_file' | 'bookmark' | 'paper' | 'analysis' | 'tool' | null>(null);
@@ -2079,6 +2091,9 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
   const folderId = selected.kind === 'folder' ? selected.id || null : destinations[tab] || null;
 
   const pick = (next: Pick, area: View = tab) => {
+    if (window.clinSaberDesktop) {
+      localStorage.setItem('clinsaber-picks:' + state.project.id, JSON.stringify({ ...picks, [area]: next }));
+    }
     setPreviewEntry(null);
     setPicks(p => ({ ...p, [area]: next }));
     setDirectoryOpen(false);
