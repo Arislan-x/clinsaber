@@ -13,11 +13,11 @@
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> &nbsp;|&nbsp;
   <a href="https://arislan-x.github.io/clinsaber/"><strong>Official Monograph Website</strong></a> &nbsp;|&nbsp;
   <a href="./docs/USER_GUIDE.md">User Guide</a> &nbsp;|&nbsp;
-  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.1">Desktop · v1.1.1</a> &nbsp;|&nbsp;
+  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2">Desktop · v1.1.2</a> &nbsp;|&nbsp;
   <a href="./docs/RELEASE_NOTES.md">Release Notes</a>
 </p>
 
-**[ClinSaber v1.1.1 · Windows / macOS / Linux](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.1)** Open .csmd files in read-only preview, resume a previous workspace, and check for new versions. Updates are downloaded and installed manually. Back up your data before upgrading. See [setup and migration](./docs/RELEASE_NOTES.md).
+**[ClinSaber v1.1.2 · Windows / macOS / Linux](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2)** Exit fullscreen with the toolbar button or Esc. File previews wrap the toolbar instead of squeezing long names. In narrow Word previews, open Outline to jump to a section. Back up your data before upgrading. See [setup and migration](./docs/RELEASE_NOTES.md).
 
 ---
 
@@ -139,7 +139,7 @@ When a living cohort changes behind local privacy controls while downstream anal
 | :--- | :--- |
 | **Official Monograph Website** | **[https://arislan-x.github.io/clinsaber/](https://arislan-x.github.io/clinsaber/)** — Seven interactive bilingual chapters covering Evolution, ACRI Paradigm, Six Workspaces, Tool Ecosystem, Verification Scope, Online User Guide, and Team |
 | **Complete User Guide & Button Manual** | **[English Manual (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** · **[中文完整教程 (`docs/USER_GUIDE.zh-CN.md`)](./docs/USER_GUIDE.zh-CN.md)** · **[Synthetic Practice Cohort CSV](./examples/synthetic_demo_cohort.csv)** (`54` simulated specimens → `42` virtual patients) |
-| **Portable App & Version Release Notes** | **[GitHub Releases (Desktop installers)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.1)** · **[Release Notes & Setup (`docs/RELEASE_NOTES.md`)](./docs/RELEASE_NOTES.md)** |
+| **Portable App & Version Release Notes** | **[GitHub Releases (Desktop installers)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2)** · **[Release Notes & Setup (`docs/RELEASE_NOTES.md`)](./docs/RELEASE_NOTES.md)** |
 
 ### Developer Build, CLI & Regression Suite
 

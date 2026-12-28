@@ -2,7 +2,7 @@
   <img src="../website/assets/brand/favicon.svg" width="52" alt="ClinSaber Emblem" />
 </p>
 
-# ClinSaber v1.1.1 · Complete User Guide & Button-by-Button Reference
+# ClinSaber v1.1.2 · Complete User Guide & Button-by-Button Reference
 
 **Language**: **English** | [简体中文](./USER_GUIDE.zh-CN.md)  
 **Back to Repository Home**: [README.md](../README.md) · **Official Website**: [https://arislan-x.github.io/clinsaber/guide.html](https://arislan-x.github.io/clinsaber/guide.html)  
@@ -29,7 +29,9 @@
 
 ### Step 01 · Launch ClinSaber in 30 Seconds (Desktop App Window + Any Web Browser)
 
-Download the v1.1.1 installer for Windows (x64 or ARM64), macOS (Apple silicon or Intel), or Debian/Ubuntu (amd64 or arm64). Windows x64 bundles R. For statistical analysis on other platforms, install R and make Rscript available. Open ClinSaber to start the local service. The browser and MCP can connect to that same service. Open .csmd files in read-only preview, resume a previous workspace, and check for new versions. Updates are downloaded and installed manually.
+Download the v1.1.2 installer for Windows (x64 or ARM64), macOS (Apple silicon or Intel), or Debian/Ubuntu (amd64 or arm64). Windows x64 bundles R. For statistical analysis on other platforms, install R and make Rscript available. Open ClinSaber to start the local service. The browser and MCP can connect to that same service. Open .csmd files in read-only preview, resume a previous workspace, and check for new versions. Updates are downloaded and installed manually.
+
+**New in v1.1.2:** Exit fullscreen with the toolbar button or Esc. File previews wrap the toolbar instead of squeezing long names. In narrow Word previews, open Outline to jump to a section.
 
 Preview files across projects without switching the active project. Archive and restore projects from the sidebar. Full-screen zoom preserves manuscript line breaks and saved font sizes.
 

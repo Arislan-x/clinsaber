@@ -5,15 +5,20 @@
 
 ---
 
-## 桌面版快速启动（v1.1.1）
+## 桌面版快速启动（v1.1.2）
 
-1. [GitHub Releases · v1.1.1](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.1) · 下载 v1.1.1 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。
+1. [GitHub Releases · v1.1.2](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2) · 下载 v1.1.2 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。
 2. 关闭窗口默认收至托盘，电源按钮用于退出。升级前先备份数据和项目目录。由桌面端启动后台时，可在「设置 → 系统与关于」查看日志或选择已有资料目录，完全退出并重启后生效。环境变量 CLINSABER_DATA_DIR 优先；切换目录不会合并数据库。
-3. 请核对 SHA256SUMS-1.1.1.txt。Windows 安装包未经发行者签名，macOS 安装包未经公证。
+3. 请核对 SHA256SUMS-1.1.2.txt。Windows 安装包未经发行者签名，macOS 安装包未经公证。
 
 ---
 
 ## 版本演进记录
+
+### `ClinSaber v1.1.2`
+
+- 全屏时可点右上角按钮或按 Esc 退出。文件预览区变窄时，操作栏会换行，让长文件名保持横排。Word 章节导航在窄栏中默认收起，点「大纲」可跳转。
+- [Windows, macOS, Debian/Ubuntu · x64 & ARM64](https://github.com/Arislan-x/clinsaber/actions/runs/52341221267)
 
 ### `ClinSaber v1.1.1`
 
