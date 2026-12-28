@@ -24,7 +24,7 @@ const blobDir = path.join(store.dataDir, 'documents');
 
 test('Native Manuscript catalog tag distinguishes internal manuscripts from DOCX files', async () => {
   const manifest = buildAcriManifest();
-  assert.equal(manifest.version, '1.1.1');
+  assert.equal(manifest.version, '1.1.2');
   assert.ok(manifest.tools.some(t => t.name === 'file_convert_to_document'));
   assert.ok(manifest.tools.some(t => t.name === 'office_file_edit'));
 

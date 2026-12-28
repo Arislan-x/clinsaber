@@ -1588,8 +1588,13 @@ export default function DocxRichPreview({
   const { t } = useI18n();
   const [parsed, setParsed] = useState<ParsedDocx | null>(null);
   const [parseError, setParseError] = useState('');
-  const [outlineOpen, setOutlineOpen] = useState(true);
+  const [compact, setCompact] = useState(false);
+  const [outlineDocked, setOutlineDocked] = useState(true);
+  const [outlinePopup, setOutlinePopup] = useState(false);
+  const outlineOpen = compact ? outlinePopup : outlineDocked;
+  const setOutlineOpen = compact ? setOutlinePopup : setOutlineDocked;
   const [activeAnchor, setActiveAnchor] = useState('');
+  const viewerRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1619,20 +1624,33 @@ export default function DocxRichPreview({
 
   const hasOutline = Boolean(parsed && parsed.outline.length >= 2);
 
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const narrow = entry.contentRect.width < 840;
+      setCompact(narrow);
+      if (!narrow) setOutlinePopup(false);
+    });
+    observer.observe(viewer);
+    return () => observer.disconnect();
+  }, [parsed]);
+
   const paperStyle = useMemo<CSSProperties>(() => {
     if (!parsed) return {};
     if (layoutMode === 'wide') {
       return {
         maxWidth: '100%',
-        padding: '28px 36px'
+        padding: compact ? '20px min(5%, 36px)' : '28px 36px'
       };
     }
     const maxW = parsed.page.landscape ? '1120px' : `${Math.round(Math.max(760, Math.min(900, parsed.page.widthPt * 1.36)))}px`;
+    const margin = (pt: number) => compact ? `min(${Math.round(pt)}pt, 8%)` : `${Math.round(pt)}pt`;
     return {
       maxWidth: maxW,
-      padding: `${Math.round(parsed.page.marginTopPt)}pt ${Math.round(parsed.page.marginRightPt)}pt ${Math.round(parsed.page.marginBottomPt)}pt ${Math.round(parsed.page.marginLeftPt)}pt`
+      padding: [parsed.page.marginTopPt, parsed.page.marginRightPt, parsed.page.marginBottomPt, parsed.page.marginLeftPt].map(margin).join(' ')
     };
-  }, [parsed, layoutMode]);
+  }, [parsed, layoutMode, compact]);
 
   if (parseError) {
     return <div className="asset-empty">{parseError}</div>;
@@ -1643,12 +1661,13 @@ export default function DocxRichPreview({
 
   const jumpToHeading = (anchorId: string) => {
     setActiveAnchor(anchorId);
+    if (compact) setOutlinePopup(false);
     const el = scrollerRef.current?.querySelector(`#${CSS.escape(anchorId)}`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
-    <div className={'docx-rich-viewer ' + (layoutMode === 'wide' ? 'wide-mode' : 'paper-mode')}>
+    <div ref={viewerRef} className={'docx-rich-viewer ' + (layoutMode === 'wide' ? 'wide-mode' : 'paper-mode') + (compact ? ' compact' : '')}>
       {hasOutline && outlineOpen && (
         <aside className="docx-outline-pane" aria-label={t('Word 章节大纲', 'Document Outline')}>
           <div className="docx-outline-head">

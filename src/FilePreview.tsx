@@ -554,7 +554,7 @@ export default function FilePreview({
                             : ''}
             </span>
             {file.relPath && (
-              <code className="explicit-path-pill" title={t('项目显式存储路径', 'Explicit project storage path')}>
+              <code className="explicit-path-pill" title={`${t('项目显式存储路径', 'Explicit project storage path')}: ${file.relPath}`}>
                 {file.relPath}
               </code>
             )}
@@ -702,30 +702,30 @@ export default function FilePreview({
             <>
               <button
                 type="button"
-                className="button"
+                className="button file-utility"
                 disabled={openingExternal}
                 title={t('调用本机默认关联程序直接打开该文件', 'Open this file directly with your default local application')}
                 onClick={() => void openWithDefaultApp()}
               >
                 {openingExternal ? <LoaderCircle size={14} className="spin" /> : <ExternalLink size={14} />}
-                {openingExternal ? t('正在打开…', 'Opening…') : t('默认程序打开', 'Open in App')}
+                <span>{openingExternal ? t('正在打开…', 'Opening…') : t('默认程序打开', 'Open in App')}</span>
               </button>
               <button
                 type="button"
-                className="button"
+                className="button file-utility"
                 title={t('在系统资源管理器中定位该文件的显式项目目录位置', 'Reveal this file in the explicit project folder')}
                 onClick={revealContainingFolder}
               >
-                <FolderOpen size={14} />{t('所在文件夹', 'Show in Folder')}
+                <FolderOpen size={14} /><span>{t('所在文件夹', 'Show in Folder')}</span>
               </button>
             </>
           )}
           {scope ? (
-            <button type="button" className="button" disabled={downloading} onClick={startDownload}>
-              {downloading ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}{t('下载', 'Download')}
+            <button type="button" className="button file-utility" title={t('下载', 'Download')} disabled={downloading} onClick={startDownload}>
+              {downloading ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}<span>{t('下载', 'Download')}</span>
             </button>
           ) : (
-            <a className="button" href={url + '?download=1'}><Download size={14} />{t('下载', 'Download')}</a>
+            <a className="button file-utility" title={t('下载', 'Download')} href={url + '?download=1'}><Download size={14} /><span>{t('下载', 'Download')}</span></a>
           )}
           {preview?.close}
         </div>

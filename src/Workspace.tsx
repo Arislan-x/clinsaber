@@ -2320,27 +2320,24 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
   const [workspaceFullscreen, setWorkspaceFullscreen] = useState(false);
   const enteredBrowserFullscreenRef = useRef(false);
 
-  function toggleWorkspaceFullscreen() {
-    if (!workspaceFullscreen) {
-      setWorkspaceFullscreen(true);
-      if (typeof window !== 'undefined' && !window.document.fullscreenElement) {
-        const req = window.document.documentElement.requestFullscreen;
-        if (typeof req === 'function') {
-          enteredBrowserFullscreenRef.current = true;
-          void req.call(window.document.documentElement).catch(() => {
-            enteredBrowserFullscreenRef.current = false;
-          });
-        }
-      }
-    } else {
-      setWorkspaceFullscreen(false);
-      if (typeof window !== 'undefined' && enteredBrowserFullscreenRef.current && window.document.fullscreenElement) {
-        enteredBrowserFullscreenRef.current = false;
-        void window.document.exitFullscreen?.().catch(() => {});
-      } else {
-        enteredBrowserFullscreenRef.current = false;
-      }
+  function enterWorkspaceFullscreen() {
+    setWorkspaceFullscreen(true);
+    const doc = window.document;
+    if (doc.fullscreenElement || !doc.documentElement.requestFullscreen) return;
+    enteredBrowserFullscreenRef.current = true;
+    void doc.documentElement.requestFullscreen().catch(() => {
+      // Electron can deny native fullscreen; the expanded workspace still works.
+      enteredBrowserFullscreenRef.current = false;
+    });
+  }
+
+  function exitWorkspaceFullscreen() {
+    setWorkspaceFullscreen(false);
+    const doc = window.document;
+    if (enteredBrowserFullscreenRef.current && doc.fullscreenElement === doc.documentElement) {
+      void doc.exitFullscreen().catch(() => {});
     }
+    enteredBrowserFullscreenRef.current = false;
   }
 
   useEffect(() => {
@@ -2353,12 +2350,11 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
     };
     const onWindowKeyDown = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape' || !workspaceFullscreen) return;
-      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return;
       if (window.document.querySelector('.modal-backdrop, dialog[open], .context-menu, .citation-picker')) return;
-      if (!window.document.fullscreenElement) {
-        enteredBrowserFullscreenRef.current = false;
-        setWorkspaceFullscreen(false);
-      }
+      const active = window.document.fullscreenElement;
+      if (active && active !== window.document.documentElement) return;
+      exitWorkspaceFullscreen();
     };
     window.document.addEventListener('fullscreenchange', onFullscreenChange);
     window.addEventListener('keydown', onWindowKeyDown);
@@ -2422,7 +2418,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                 ? t('退出全屏工作区（按 Esc 可退出）', 'Exit fullscreen workspace (press Esc to exit)')
                 : t('全屏展开当前工作区（适用全部六库与文件预览，按 Esc 可退出）', 'Fullscreen current workspace across all libraries & previews (press Esc to exit)')
             }
-            onClick={toggleWorkspaceFullscreen}
+            onClick={workspaceFullscreen ? exitWorkspaceFullscreen : enterWorkspaceFullscreen}
           >
             {workspaceFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>

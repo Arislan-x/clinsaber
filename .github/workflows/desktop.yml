@@ -79,3 +79,29 @@ jobs:
             release/*.exe
             release/*.dmg
             release/*.deb
+  draft:
+    needs: package
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ClinSaber-*
+          merge-multiple: true
+          path: installers
+      - name: Verify all six installers and stage an unpublished release
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#release/desktop-}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          files=(ClinSaber-"$tag"-{Linux-{amd64,arm64}.deb,macOS-{arm64,x64}.dmg,Windows-{arm64,x64}-Setup.exe})
+          for file in "${files[@]}"; do test -s "$file"; done
+          sums="SHA256SUMS-${tag#v}.txt"
+          sha256sum "${files[@]}" > "$sums"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "ClinSaber $tag" --notes "Build $GITHUB_RUN_ID" "${files[@]}" "$sums"

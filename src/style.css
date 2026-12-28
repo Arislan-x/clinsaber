@@ -255,7 +255,36 @@ html[data-asset-drag],html[data-asset-drag] *{cursor:grabbing!important;user-sel
 .script-preview,.text-preview,.bookmark-url{padding:15px 18px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .linked-analysis{margin-top:24px;border-top:1px solid #dce5db;padding:10px 0}
 .linked-analysis a{font-size:12px;color:#286b55}
-.file-preview{min-height:100%;display:flex;flex-direction:column}
+.file-preview{min-height:100%;display:flex;flex-direction:column;container:file-preview / inline-size}
+/* The preview can be narrow even on a wide desktop with all three panes open. */
+.file-preview > .asset-head {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.file-preview > .asset-head > div:first-child { flex: 1 1 28rem; }
+.file-preview .asset-meta .explicit-path-pill {
+  display: block;
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.file-preview .asset-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+  justify-content: flex-start;
+}
+.file-preview .asset-actions > * { max-width: 100%; }
+.file-preview .asset-actions button,
+.file-preview .asset-actions .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container file-preview (max-width: 760px) {
+  .file-preview > .asset-head { padding: 9px 12px; }
+  .file-preview .asset-actions .button { padding: 6px 8px; }
+  .file-preview .asset-actions .file-utility { width: 31px; height: 31px; padding: 0; }
+  .file-utility > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .pdf-preview{width:100%;border:0;min-height:480px;flex:1}
 .office-preview{margin:16px;padding:18px;background:#f8faf7;border:1px solid #e5ebe3;font-size:13px;line-height:1.7}
 .office-preview p{overflow-wrap:anywhere}
@@ -1723,6 +1752,9 @@ html[data-theme="dark"] .spd-inputs input { background: #131c18; border-color: #
 html[data-theme="dark"] .spd-bench .browser-mode-switch { background: #131c18; border-color: #34483f; }
 html[data-theme="dark"] .spd-bench .browser-mode-switch button { color: #cde0d7; }
 html[data-theme="dark"] .spd-bench .browser-mode-switch button.active { background: #254737; color: #dcfce7; }
+html[data-theme="dark"] .file-preview .browser-mode-switch { background: #131c18; border-color: #34483f; }
+html[data-theme="dark"] .file-preview .browser-mode-switch button { color: #cde0d7; }
+html[data-theme="dark"] .file-preview .browser-mode-switch button.active { background: #254737; color: #dcfce7; }
 html[data-theme="dark"] .spd-inputs label { color: #cde0d7; }
 html[data-theme="dark"] .spd-inputs input[aria-invalid="true"] { border-color: #f09893; }
 html[data-theme="dark"] :is(.spd-input-error, .spd-copy-error) { color: #f09893; }
@@ -7170,14 +7202,16 @@ html[data-theme="dark"] .project-folder-preview small {
   min-width: 0;
 }
 
-@media (max-width: 960px) {
-  .docx-outline-pane {
-    display: none;
-  }
-  .docx-stage-scroll {
-    padding: 12px 10px 24px;
-  }
+.docx-rich-viewer.compact { position: relative; }
+.docx-rich-viewer.compact .docx-outline-pane {
+  position: absolute;
+  inset: 0 auto 0 0;
+  max-width: 100%;
+  z-index: 4;
+  box-shadow: 4px 0 16px #152f211a;
 }
+.docx-rich-viewer.compact .docx-stage-scroll { padding: 12px 10px 24px; }
+.docx-rich-viewer.compact .docx-h { scroll-margin-top: 48px; }
 
 html[data-theme="dark"] .docx-rich-viewer {
   background: #0e1512;
@@ -7423,7 +7457,18 @@ html[data-theme="dark"] .docx-paper-sheet {
 /* ============================================================================
    Global Workspace Fullscreen Toggle (next to .tab-refresh in .work-tabs)
    ============================================================================ */
+.work-tabs {
+  background: #fff;
+  scroll-padding-right: 72px;
+}
+
 .work-tabs-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  height: 100%;
+  padding-left: 6px;
+  background: inherit;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -7433,6 +7478,10 @@ html[data-theme="dark"] .docx-paper-sheet {
 
 .work-tabs .work-tabs-actions > .tab-refresh {
   margin-left: 0;
+}
+
+.work-tabs .work-tabs-actions button svg {
+  display: block;
 }
 
 .tab-fullscreen-btn.active {
@@ -7671,6 +7720,13 @@ html[data-theme="dark"] .directory-other-projects-group {
   app-region: drag;
   padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 144px)) + 12px);
   min-width: 0;
+}
+/* In workspace fullscreen the tabs occupy the native title bar. Keep even
+   horizontally scrolled actions outside the Windows caption buttons. */
+.topbar[data-desktop="win32"] ~ .workspace-stage-shell .is-workspace-fullscreen > .work-tabs {
+  app-region: no-drag;
+  margin-right: max(144px, calc(100vw - env(titlebar-area-width, 100vw)));
+  min-height: env(titlebar-area-height, 49px);
 }
 .topbar[data-desktop] :is(button, input, .active-project-crumb, .topbar-right) { app-region: no-drag; }
 .topbar[data-desktop] .breadcrumbs { min-width: 0; overflow: hidden; }
