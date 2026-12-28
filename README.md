@@ -13,9 +13,11 @@
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> &nbsp;|&nbsp;
   <a href="https://arislan-x.github.io/clinsaber/"><strong>Official Monograph Website</strong></a> &nbsp;|&nbsp;
   <a href="./docs/USER_GUIDE.md">User Guide</a> &nbsp;|&nbsp;
-  <a href="https://github.com/Arislan-x/clinsaber/releases">Releases &amp; Downloads</a> &nbsp;|&nbsp;
+  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0">Windows x64 · v1.1.0</a> &nbsp;|&nbsp;
   <a href="./docs/RELEASE_NOTES.md">Release Notes</a>
 </p>
+
+**[ClinSaber v1.1.0 · Windows x64](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0)** · Extract the ZIP and open `ClinSaber.exe`. Desktop, web and MCP clients share live projects on the same backend. Back up your workspace before upgrading. See [setup and migration](./docs/RELEASE_NOTES.md).
 
 ---
 
@@ -137,7 +139,7 @@ When a living cohort changes behind local privacy controls while downstream anal
 | :--- | :--- |
 | **Official Monograph Website** | **[https://arislan-x.github.io/clinsaber/](https://arislan-x.github.io/clinsaber/)** — Seven interactive bilingual chapters covering Evolution, ACRI Paradigm, Six Workspaces, Tool Ecosystem, Verification Scope, Online User Guide, and Team |
 | **Complete User Guide & Button Manual** | **[English Manual (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** · **[中文完整教程 (`docs/USER_GUIDE.zh-CN.md`)](./docs/USER_GUIDE.zh-CN.md)** · **[Synthetic Practice Cohort CSV](./examples/synthetic_demo_cohort.csv)** (`54` simulated specimens → `42` virtual patients) |
-| **Portable App & Version Release Notes** | **[GitHub Releases (Ready-to-Run Windows Package)](https://github.com/Arislan-x/clinsaber/releases)** · **[Release Notes & Setup (`docs/RELEASE_NOTES.md`)](./docs/RELEASE_NOTES.md)** |
+| **Portable App & Version Release Notes** | **[GitHub Releases (Ready-to-Run Windows Package)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0)** · **[Release Notes & Setup (`docs/RELEASE_NOTES.md`)](./docs/RELEASE_NOTES.md)** |
 
 ### Developer Build, CLI & Regression Suite
 

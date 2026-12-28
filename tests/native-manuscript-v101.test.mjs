@@ -22,9 +22,9 @@ const { callTool, buildAcriManifest } = await import('../server/tools.mjs');
 
 const blobDir = path.join(store.dataDir, 'documents');
 
-test('v1.0.1 version bump and Native Manuscript catalog tag distinguish internal manuscripts from DOCX files', async () => {
+test('Native Manuscript catalog tag distinguishes internal manuscripts from DOCX files', async () => {
   const manifest = buildAcriManifest();
-  assert.equal(manifest.version, '1.0.1');
+  assert.equal(manifest.version, '1.1.0');
   assert.ok(manifest.tools.some(t => t.name === 'file_convert_to_document'));
   assert.ok(manifest.tools.some(t => t.name === 'office_file_edit'));
 
@@ -946,5 +946,301 @@ test('blockScope surgical single-paragraph sync updates only the edited paragrap
   }
 });
 
+test('dense multi-sentence paragraphs (>=25 numeric/identifier anchors) proactively shard by academic sentence and rescue dense semicolon clauses on lightweight 8B models', async t => {
+  const { segmentAcademicSentences } = await import('../src/bilingual-align.ts');
 
+  // 1. Regression check for academic sentence splitter: capital words after ". " ("Which", "In") must NOT be misclassified as file extensions
+  const splitCheck = segmentAcademicSentences(
+    'Patient records stay on hospital hardware. Which tasks can clinicians delegate? In ClinSaber, verified .docx deliverables rose (Fig. 3b).',
+    'en-US'
+  );
+  assert.equal(splitCheck.length, 3, '3 distinct sentences while keeping .docx and Fig. 3b intact');
 
+  // 2. Dense 28-anchor clinical abstract paragraph + 15-anchor single semicolon-chained sentence
+  const denseAbstractPara = [
+    'Clinical cohort studies evolve as investigators revise endpoints while patient records stay on hospital hardware.',
+    'During synthetic cohort revisions, **18 of 72 outdated .docx reports** matched revised counts despite changed participants (Fig. 1b).',
+    'Listing affected outputs raised matched-budget updates by +20.2 to +25.0 percentage points across 16 suites [1].',
+    'On local Qwen3-8B, dependency listings raised deliverable completions from 0 to 15 of 24 permitted tasks, while unauthorized exports on 24 prohibited tasks stayed at 1 before rising to 14 at wider budgets.',
+    'Across 288 frozen prefixes, five cloud models repaired 103 of 120 deliverable tasks with 0 prohibited exports on 120 tasks (98 of 120 clinician-calibrated holds), whereas Qwen3-8B repaired 21 of 24 tasks yet exported 20 of 24 prohibited reports (blocking 10 overrides, losing 12 repairs, and leaving 10 false clearances).'
+  ].join(' ');
+
+  const denseSemicolonSentence =
+    'Across 48 modified tasks, fail-open rules cleared 24/24 repairs (10/12 binary; 6/12 full-rubric); fail-closed rules blocked 14/24 tasks (58.3% withheld); clinician audit confirmed 89/90 holds [2].';
+
+  const proj = createProject({ name: 'DensePlaceholderSharding_' + Date.now() });
+  const doc = await callTool('document_create', {
+    title: 'Dense_28_Anchor_Cover_Letter',
+    text: `${denseAbstractPara}\n\n${denseSemicolonSentence}`
+  }, proj.id);
+
+  await bilingualSyncDocument(proj.id, doc.id, {
+    direction: 'init_primary_secondary',
+    primaryLang: 'en-US',
+    secondaryLang: 'zh-CN'
+  }, 'human');
+
+  store.put('settings', 'provider', {
+    baseUrl: 'http://127.0.0.1:8896/v1',
+    model: 'qwen3-8b-sim',
+    requiresApiKey: false,
+    wireApi: 'chat_completions',
+    reasoningEffort: 'none'
+  });
+
+  const batchSizesSeen = [];
+  const maxPlaceholderIdxPerEntry = [];
+  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    const parsed = JSON.parse(body);
+    const arr = JSON.parse(parsed.messages[1].content);
+    batchSizesSeen.push(arr.length);
+    for (const entry of arr) {
+      const indices = (entry.match(/⟦M(\d+)⟧/g) || []).map(tok => Number(tok.slice(2, -1)));
+      maxPlaceholderIdxPerEntry.push(indices.length ? Math.max(...indices) : -1);
+    }
+    // Simulate lightweight 8B model failure mode: if ANY single entry contains >= 13 placeholders at once, drop ⟦M8⟧!
+    const out = arr.map(entry => {
+      const count = (entry.match(/⟦M\d+⟧/g) || []).length;
+      if (count >= 13) {
+        return `[超载丢锚点] ${entry.replace('⟦M8⟧', '')}`;
+      }
+      return `[译] ${entry}`;
+    });
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }]
+    });
+  });
+
+  try {
+    const synced = await bilingualSyncDocument(proj.id, doc.id, {
+      direction: 'primary_to_secondary',
+      primaryLang: 'en-US',
+      secondaryLang: 'zh-CN',
+      realtime: true
+    }, 'human');
+
+    assert.ok(
+      batchSizesSeen[0] >= 5,
+      '28-anchor multi-sentence paragraph was proactively sharded into low-density sentences/clauses on the very first call'
+    );
+    assert.ok(
+      batchSizesSeen.includes(3),
+      '15-anchor single semicolon sentence was rescued via 3-clause sharding when 1-entry translation dropped ⟦M8⟧'
+    );
+    const secBlocks = synced.bilingual.secondaryMarkdown.trim().split(/\n{2,}/);
+    assert.equal(secBlocks.length, 2, '1:1 top-level paragraph count preserved after sentence-sharded reassembly');
+    assert.match(secBlocks[0], /\*\*.*18.*72.*\.docx.*\*\*/, 'inline bold around protected numbers & .docx preserved');
+    assert.match(secBlocks[0], /Qwen3-8B.*21.*24.*20.*24.*10.*12.*10/, 'all 28 statistical anchors & model IDs preserved verbatim');
+    assert.match(secBlocks[1], /48.*24\/24.*58\.3%.*89\/90.*\[2\]/, 'single ultra-dense semicolon sentence rescued via top-level clause sharding');
+  } finally {
+    store.put('settings', 'provider', {});
+  }
+});
+
+test('context-visible fact-verified rescue recovers from blind ⟦Mk⟧ CI placeholder drops, strictly blocks real number tampering, and persists progressive block cache', async t => {
+  const proj = createProject({ name: 'ContextVisibleFactRescue_' + Date.now() });
+  const ciPara1 =
+    'Unblinded six-item TLX workload scores [29] fell by 24.6 points from 62.4 to 37.8 (95% CI -31.2 to -18.0, lower in 14/14 clinicians under A0; https://doi.org/10.1038/s42256-026-00001-x).';
+  const ciPara2 =
+    'Secondary revision time dropped by 177.4 s (95% CI -52.3% to -31.8%, P = 0.00012).';
+
+  const doc = await callTool('document_create', {
+    title: 'CI_Blind_Placeholder_Rescue_Test',
+    text: `${ciPara1}\n\n${ciPara2}`
+  }, proj.id);
+
+  await bilingualSyncDocument(proj.id, doc.id, {
+    direction: 'init_primary_secondary',
+    primaryLang: 'en-US',
+    secondaryLang: 'zh-CN'
+  }, 'human');
+
+  store.put('settings', 'provider', {
+    baseUrl: 'http://127.0.0.1:8894/v1',
+    model: 'qwen3-8b-ci-sim',
+    requiresApiKey: false,
+    wireApi: 'chat_completions',
+    reasoningEffort: 'none'
+  });
+
+  let tamperPara2 = false;
+  let unmaskedRetrySawMissingA0 = false;
+  const seenInputs = [];
+
+  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+    const parsed = JSON.parse(body);
+    const sysText = parsed.messages[0].content;
+    const arr = JSON.parse(parsed.messages[1].content);
+    seenInputs.push(...arr);
+
+    const out = arr.map(entry => {
+      // Simulate real Qwen3-8B failure on blind "⟦Mk⟧ CI": replaces blind token before CI with literal "95% CI"!
+      if (/⟦M\d+⟧\s*CI\b/.test(entry)) {
+        return entry.replace(/⟦M\d+⟧\s*CI\b/, '95% CI');
+      }
+      // Context-visible rescue call (numbers visible, only URL masked as ⟦M0⟧)
+      if (entry.includes('95% CI -31.2 to -18.0')) {
+        if (/omitted required.*token\(s\): A0/.test(sysText)) {
+          unmaskedRetrySawMissingA0 = true;
+          return '六项 TLX 工作负荷评分 [29] 从 62.4 降至 37.8，下降 24.6 分（95% CI -31.2 至 -18.0，在 A0 下 14/14 名临床医生均降低；⟦M0⟧）。';
+        }
+        // First context-visible pass deliberately omits "A0" to test diff-guided surgical retry
+        return '六项 TLX 工作负荷评分 [29] 从 62.4 降至 37.8，下降 24.6 分（95% CI -31.2 至 -18.0，14/14 名临床医生均降低；⟦M0⟧）。';
+      }
+      if (entry.includes('95% CI -52.3% to -31.8%')) {
+        if (tamperPara2) {
+          // Deliberate statistical tampering (-52.3% -> -99.9%) MUST still fail closed!
+          return '次要修订时间缩短 177.4 秒（95% CI -99.9% 至 -31.8%，P = 0.00012）。';
+        }
+        return '次要修订时间缩短 177.4 秒（95% CI -52.3% 至 -31.8%，P = 0.00012）。';
+      }
+      return `[译] ${entry}`;
+    });
+
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }]
+    });
+  });
+
+  try {
+    // 1. Both paragraphs rescue cleanly when numbers match source facts (including diff-guided retry for missing A0)
+    const synced = await bilingualSyncDocument(proj.id, doc.id, {
+      direction: 'primary_to_secondary',
+      primaryLang: 'en-US',
+      secondaryLang: 'zh-CN',
+      realtime: true
+    }, 'human');
+
+    assert.equal(unmaskedRetrySawMissingA0, true, 'diff-guided retry explicitly named omitted token A0');
+    assert.match(synced.bilingual.secondaryMarkdown, /95% CI -31\.2 至 -18\.0.*A0.*14\/14.*s42256-026-00001-x/);
+    assert.match(synced.bilingual.secondaryMarkdown, /177\.4.*95% CI -52\.3% 至 -31\.8%.*0\.00012/);
+
+    // 2. Real statistical tampering in context-visible rescue STILL fails closed, while progressive cache keeps valid blocks
+    const doc2 = await callTool('document_create', {
+      title: 'CI_Tamper_Guard_Test',
+      text: `${ciPara1}\n\n# Section 2\n\n# Section 3\n\n${ciPara2}`
+    }, proj.id);
+    await bilingualSyncDocument(proj.id, doc2.id, {
+      direction: 'init_primary_secondary',
+      primaryLang: 'en-US',
+      secondaryLang: 'zh-CN'
+    }, 'human');
+
+    tamperPara2 = true;
+    await assert.rejects(
+      bilingualSyncDocument(proj.id, doc2.id, {
+        direction: 'primary_to_secondary',
+        primaryLang: 'en-US',
+        secondaryLang: 'zh-CN',
+        realtime: true
+      }, 'human'),
+      /逐段译文改变了引文或统计占位符/
+    );
+
+    // Fix tampering and re-run: block 0 (ciPara1) was already saved in progressive block cache!
+    tamperPara2 = false;
+    seenInputs.length = 0;
+    const recovered = await bilingualSyncDocument(proj.id, doc2.id, {
+      direction: 'primary_to_secondary',
+      primaryLang: 'en-US',
+      secondaryLang: 'zh-CN',
+      realtime: true
+    }, 'human');
+    assert.ok(
+      !seenInputs.some(inp => inp.includes('TLX workload scores')),
+      'already-completed chunk 0 was served from progressive .bi-cache.json without re-translating'
+    );
+    assert.match(recovered.bilingual.secondaryMarkdown, /95% CI -52\.3% 至 -31\.8%/);
+  } finally {
+    store.put('settings', 'provider', {});
+  }
+});
+
+test('Bilingual split stage with shared references sizes tracks to max-content so reference rows never overflow paper-sheet card', () => {
+  const css = readFileSync(path.resolve('src/style.css'), 'utf8');
+  const docPanelTsx = readFileSync(path.resolve('src/DocumentPanel.tsx'), 'utf8');
+
+  assert.match(
+    css,
+    /\.paper-stage\.bilingual-split-stage\.has-shared-stage\{[^}]*grid-template-rows:max-content max-content;[^}]*grid-auto-rows:max-content/,
+    'has-shared-stage must use max-content row tracks so definite-height .paper-stage never splits H_inner 50/50 and clips shared references'
+  );
+  assert.match(
+    css,
+    /\.bilingual-split-stage \.paper-sheet\.bilingual-shared-lineage\{[^}]*min-height:auto;[^}]*height:auto;[^}]*display:flow-root/,
+    'bilingual-shared-lineage must keep min-height:auto and flow-root containment so all reference items stay inside the white card border'
+  );
+  assert.doesNotMatch(
+    css,
+    /\.bilingual-split-stage \.paper-sheet\.bilingual-shared-lineage\{[^}]*min-height:0/,
+    'bilingual-shared-lineage must not set min-height:0'
+  );
+  assert.match(
+    css,
+    /@container \(max-width:880px\)\{\s*\.bilingual-control-bar\{flex-wrap:wrap\}/,
+    'bilingual-control-bar must wrap at <=880px container width before right-side translate actions overflow'
+  );
+  assert.match(
+    css,
+    /\.manuscript-references li>span\{min-width:0;overflow-wrap:anywhere\}/,
+    'reference list text spans must wrap long DOIs/URLs cleanly inside .paper-sheet'
+  );
+  assert.match(
+    docPanelTsx,
+    /el\.closest\('\.manuscript-table-wrap'\)/,
+    'measureDomBlockInCanvas must clamp reading-assist overlay boxes to .manuscript-table-wrap bounds'
+  );
+  assert.match(
+    docPanelTsx,
+    /className="doc-top-chrome"/,
+    'DocumentPanel wraps the 3 top bars (.panel-heading, .editor-toolbar, .bilingual-control-bar) in .doc-top-chrome'
+  );
+  assert.match(
+    docPanelTsx,
+    /chromeCollapsed \? 0 : chromeHeightPx/,
+    'doc-chrome-spacer collapses to 0px while collapsed AND stays 0px during hover peek so peeking overlays without squeezing manuscript text'
+  );
+  assert.match(
+    css,
+    /\.document-panel\.has-measured-chrome\.is-chrome-collapsed\.is-chrome-peek>\.doc-top-chrome\{[^}]*transform:translate3d\(0,0,0\)/,
+    'is-chrome-peek slides .doc-top-chrome down via GPU transform overlay without altering .doc-chrome-spacer height'
+  );
+  assert.match(
+    css,
+    /transition:transform \.52s cubic-bezier\(\.32,\.72,0,1\)/,
+    'doc-top-chrome uses a calm, damped 0.52s slide curve so it never snaps abruptly'
+  );
+  assert.doesNotMatch(
+    docPanelTsx,
+    /scheduleHideChromePeek/,
+    'mid-document revealed chrome must stay down persistently (never auto-hiding on mouse leave) until the next downward scroll segment'
+  );
+  const workspaceTsx = readFileSync(path.resolve('src/Workspace.tsx'), 'utf8');
+  assert.equal(
+    (docPanelTsx.match(/doc-fullscreen-btn/g) || []).length,
+    0,
+    'Fullscreen button moved out of DocumentPanel header into global .work-tabs'
+  );
+  assert.equal(
+    (workspaceTsx.match(/tab-fullscreen-btn/g) || []).length,
+    1,
+    'Single-Entry Principle: global fullscreen toggle button sits next to .tab-refresh in Workspace .work-tabs'
+  );
+  assert.match(
+    css,
+    /\.work-pane\.is-workspace-fullscreen\s*\{[\s\S]*?position:\s*fixed;\s*inset:\s*0;[\s\S]*?width:\s*100vw;\s*height:\s*100dvh/,
+    'is-workspace-fullscreen expands the entire active workspace across all six libraries to 100vw x 100dvh'
+  );
+});
+
+test('fullscreen magnifies the manuscript stage without widening the normal line measure or changing font sizes', () => {
+  const css = readFileSync(path.resolve('src/style.css'), 'utf8');
+  const panel = readFileSync(path.resolve('src/DocumentPanel.tsx'), 'utf8');
+  const stage = css.match(/\.is-workspace-fullscreen \.paper-viewport > \.paper-stage\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(stage, /transform: scale\(var\(--paper-scale/);
+  assert.match(stage, /width: calc\(100% \/ var\(--paper-scale/);
+  assert.match(stage, /height: calc\(100% \/ var\(--paper-scale/);
+  assert.doesNotMatch(stage, /font-size/);
+  assert.match(panel, /sheet\.getBoundingClientRect\(\)\.width/);
+  assert.match(css, /\.paper-stage:not\(\.bilingual-split-stage\) > \.paper-sheet\s*\{\s*width: min\(100%, var\(--paper-width/);
+});

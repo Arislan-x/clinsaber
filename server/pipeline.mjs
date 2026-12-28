@@ -9,6 +9,7 @@ import {
   sourceProtection, assertWritableSource
 } from './projects.mjs';
 import { analyses, decorate } from './analysis.mjs';
+import { resolveAnalysisDiskDir } from './project-fs.mjs';
 import { listSkills } from './skills.mjs';
 import { commitAssetVersion } from './vcs.mjs';
 
@@ -69,6 +70,7 @@ export async function precipitateDataset({
   fields,
   rows,
   parentSourceId = null,
+  parentSourceIds = null,
   originArea = 'data',
   originKind = 'table',
   originId = '',
@@ -98,10 +100,17 @@ export async function precipitateDataset({
   const normalized = sanitizeFieldNames(fields, rows);
   if (!normalized.fields.length) throw new Error('待沉淀的数据集缺少有效字段列。');
 
-  const inheritedProt = parentSourceId ? (() => {
-    try { return sourceProtection(parentSourceId); } catch { return null; }
-  })() : null;
-  const inheritSchemaOnly = inheritedProt?.privacyMode === 'schema_only';
+  const uniqueParentIds = [...new Set(
+    [...(parentSourceId ? [parentSourceId] : []), ...(Array.isArray(parentSourceIds) ? parentSourceIds : [])]
+      .map(x => String(x || '').trim())
+      .filter(Boolean)
+  )];
+  const primaryParentId = uniqueParentIds[0] || null;
+
+  const inheritedProtections = uniqueParentIds.map(pid => {
+    try { return sourceProtection(pid); } catch { return null; }
+  }).filter(Boolean);
+  const inheritSchemaOnly = inheritedProtections.some(p => p.privacyMode === 'schema_only');
   const isAnalysisSummary = cleanStage === 'derived' && originArea === 'analysis' && transform === 'materialize_summary';
   const effectivePrivacyMode = (privacyMode === 'schema_only' || (inheritSchemaOnly && !isAnalysisSummary))
     ? 'schema_only'
@@ -111,7 +120,8 @@ export async function precipitateDataset({
     : (visibility === 'public' ? 'public' : 'private');
 
   const lineageMeta = {
-    parentSourceId: parentSourceId || null,
+    parentSourceId: primaryParentId,
+    ...(uniqueParentIds.length > 1 && { parentSourceIds: uniqueParentIds }),
     originArea,
     originKind,
     originId: String(originId || ''),
@@ -124,12 +134,14 @@ export async function precipitateDataset({
     precipitatedAt: new Date().toISOString()
   };
 
-  // Reuse existing intermediate/derived source with identical name + stage + parentSourceId so repeated runs evolve Git history cleanly!
+  const resolvedProjectScoped = projectScoped !== undefined ? Boolean(projectScoped) : cleanStage !== 'raw';
+
+  // Reuse existing source with identical name + stage + parent/project scope so repeated runs evolve Git history cleanly instead of leaving orphan duplicates!
   const existingSource = cleanStage !== 'raw' ? sources().find(s => {
     if (s.stage !== cleanStage) return false;
     if (refreshSourceId && s.id === refreshSourceId && originArea === 'analysis') {
       const previous = s.lineageMeta;
-      return previous?.originArea === 'analysis' && previous?.originId === originId && previous?.transform === transform;
+      return previous?.originArea === originArea && previous?.originId === originId && previous?.transform === transform;
     }
     if ((s.lineageMeta?.parentSourceId || null) !== lineageMeta.parentSourceId) return false;
     if (originArea === 'analysis') {
@@ -138,7 +150,17 @@ export async function precipitateDataset({
     }
     if (originRevision && (s.lineageMeta?.originKind !== originKind || s.lineageMeta?.originId !== originId)) return false;
     return refreshSourceId ? s.id === refreshSourceId : s.name === cleanTitle;
-  }) : null;
+  }) : (refreshSourceId || (projectId && lineageMeta.transform && !['spreadsheet_import', 'shared_database_publish', 'project_spreadsheet_upload'].includes(lineageMeta.transform)))
+    ? sources().find(s => {
+        if (s.stage !== 'raw') return false;
+        if (refreshSourceId) return s.id === refreshSourceId;
+        return (s.ownerProjectId || null) === (projectId || null)
+          && Boolean(s.projectScoped) === resolvedProjectScoped
+          && s.name === cleanTitle
+          && (s.lineageMeta?.originKind || '') === originKind
+          && (s.lineageMeta?.transform || '') === lineageMeta.transform;
+      })
+    : null;
   if (refreshSourceId && !existingSource?.tableId) {
     throw Object.assign(new Error('找不到原先的统计结果表。'), { status: 404 });
   }
@@ -169,7 +191,7 @@ export async function precipitateDataset({
       readOnly,
       privacyMode: effectivePrivacyMode,
       stage: cleanStage,
-      projectScoped: projectScoped !== undefined ? Boolean(projectScoped) : cleanStage !== 'raw',
+      projectScoped: resolvedProjectScoped,
       ownerProjectId: projectId || null,
       lineageMeta
     });
@@ -859,7 +881,7 @@ export async function materializeAnalysisTable(projectId, analysisId, {
 }
 
 async function writeAnalysisTable(projectId, a, { which, tableName, actor, refreshLink }) {
-  const runDir = path.join(dataDir, 'analyses', a.runId || a.id);
+  const runDir = resolveAnalysisDiskDir(a, projectId);
   const fileName = which === 'derived' ? 'derived.csv' : which === 'cohort' ? 'cohort.csv' : 'summary.csv';
   const csvPath = path.join(runDir, fileName);
 
@@ -961,7 +983,11 @@ export function computeSixLibraryGraph(projectId) {
   const allSources = sources();
   const linkedSourceIds = new Set(projTables.map(t => t.sourceId));
   for (const s of allSources) {
-    if (s.lineageMeta?.parentSourceId && linkedSourceIds.has(s.lineageMeta.parentSourceId)) {
+    const pIds = [
+      ...(s.lineageMeta?.parentSourceId ? [s.lineageMeta.parentSourceId] : []),
+      ...(Array.isArray(s.lineageMeta?.parentSourceIds) ? s.lineageMeta.parentSourceIds : [])
+    ];
+    if (pIds.some(pid => linkedSourceIds.has(pid))) {
       linkedSourceIds.add(s.id);
     }
   }

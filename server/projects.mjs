@@ -5,6 +5,14 @@ import path from 'node:path';
 import { dataDir, get, list, put, remove, sessions } from './store.mjs';
 import { dataVersionFor, readData } from './baserow.mjs';
 import { isPrivateIp } from './browser.mjs';
+import {
+  getDefaultProjectsParentDir,
+  getRecordedAbsPath,
+  getRecordedRelPath,
+  saveDefaultProjectsParentDir,
+  syncProjectExplicitFilesystem,
+  validateAndResolveProjectDir
+} from './project-fs.mjs';
 
 export const defaultProject = 'followup';
 export const defaultSource = 'demo-cases';
@@ -22,7 +30,7 @@ export const edgeTypes = {
 const nameOf = value => String(value ?? '').trim().slice(0, 120);
 const missing = message => Object.assign(new Error(message), { status: 404 });
 export const owner = record => record?.projectId ?? defaultProject;
-export function projectOf(id = defaultProject) { const p = get('project', id); if (!p || p.deletedAt) throw missing('项目不存在或已删除。'); return p; }
+export function projectOf(id = defaultProject) { const p = get('project', id); if (!p || p.deletedAt) throw missing('项目不存在或已归档。'); return p; }
 export function owned(kind, id, projectId) { const value = get(kind, id); if (!value || value.deletedAt || owner(value) !== projectId) throw missing('当前项目没有该资产。'); return value; }
 export function projectAssets(kind, id) {
   const items = list(kind).filter(item => owner(item) === id && !item.deletedAt);
@@ -71,9 +79,54 @@ export function ensureProjectRoots(project) {
   }
 }
 
-export function createProject(input) {
+export function createProject(input = {}) {
   const name = nameOf(input.name); if (!name) throw new Error('请输入项目名称。');
-  return createProjectRecord(randomUUID(), { name, description: nameOf(input.description) });
+  const explicitDir = input.projectDir ?? input.project_dir ?? '';
+  const autoWsDir = !explicitDir && input.workspaceRoot ? String(input.workspaceRoot).trim() : '';
+  const rawDir = String(explicitDir || autoWsDir || '').trim();
+  let resolvedProjectDir = undefined;
+  if (rawDir) {
+    const appendProjectName = Boolean(input.appendProjectName);
+    const isAutoWorkspace = Boolean(!explicitDir && autoWsDir);
+    if (isAutoWorkspace) {
+      try {
+        resolvedProjectDir = validateAndResolveProjectDir(rawDir, {
+          projectName: name,
+          appendProjectName: false,
+          autoDisambiguate: true
+        });
+      } catch {
+        // If an external desktop agent spawned in $HOME or an OS system folder without an explicit workspace, fall back to default research dir
+        try {
+          resolvedProjectDir = validateAndResolveProjectDir(getDefaultProjectsParentDir(), {
+            projectName: name,
+            appendProjectName: true,
+            autoDisambiguate: true
+          });
+        } catch {
+          resolvedProjectDir = undefined;
+        }
+      }
+    } else {
+      resolvedProjectDir = validateAndResolveProjectDir(rawDir, {
+        projectName: name,
+        appendProjectName,
+        autoDisambiguate: false
+      });
+      saveDefaultProjectsParentDir(appendProjectName ? path.resolve(rawDir) : path.dirname(resolvedProjectDir));
+    }
+  }
+  const created = createProjectRecord(randomUUID(), {
+    name,
+    description: nameOf(input.description),
+    ...(resolvedProjectDir ? { projectDir: resolvedProjectDir } : {})
+  });
+  syncProjectExplicitFilesystem(created.id, { scanDisk: true });
+  return {
+    ...created,
+    projectDir: resolvedProjectDir || getRecordedAbsPath('project', created.id) || null,
+    relPath: getRecordedRelPath('project', created.id) || null
+  };
 }
 export function createProjectRecord(id, input) {
   const p = put('project', id, { filter: emptyFilter, documentId: null, browserUrl: '', ...input }, { summary: '创建项目', projectId: id });
@@ -86,7 +139,7 @@ export function renameProject(id, name) {
 }
 export function setProjectDeleted(id, deleted) {
   const project = get('project', id); if (!project) throw missing('项目不存在。');
-  return put('project', id, { ...project, deletedAt: deleted ? new Date().toISOString() : null }, { summary: deleted ? '删除项目' : '恢复项目', projectId: id });
+  return put('project', id, { ...project, deletedAt: deleted ? new Date().toISOString() : null }, { summary: deleted ? '归档项目' : '恢复项目', projectId: id });
 }
 
 export function sourceLineage(id) {
@@ -96,13 +149,22 @@ export function sourceLineage(id) {
 }
 export function fullSourceLineage(id) {
   const chain = [], seen = new Set();
-  while (id) {
-    if (seen.has(id)) break;
-    seen.add(id);
-    const source = get('source', id);
-    if (!source || source.deletedAt) break;
+  const queue = id ? [id] : [];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (!cur || seen.has(cur)) continue;
+    seen.add(cur);
+    const source = get('source', cur);
+    if (!source || source.deletedAt) continue;
     chain.push(source);
-    id = source.parentId || source.lineageMeta?.parentSourceId || null;
+    const nextParents = [
+      ...(source.parentId ? [source.parentId] : []),
+      ...(source.lineageMeta?.parentSourceId ? [source.lineageMeta.parentSourceId] : []),
+      ...(Array.isArray(source.lineageMeta?.parentSourceIds) ? source.lineageMeta.parentSourceIds : [])
+    ];
+    for (const pid of nextParents) {
+      if (pid && !seen.has(pid)) queue.push(pid);
+    }
   }
   return chain;
 }
@@ -150,7 +212,12 @@ export function isSharedRootSource(source) {
   const stage = ['raw', 'intermediate', 'derived'].includes(source.stage) ? source.stage : 'raw';
   if (stage !== 'raw') return false;
   const transform = source.lineageMeta?.transform || '';
-  if (transform && !['spreadsheet_import', 'shared_database_publish'].includes(transform)) return false;
+  if (transform === 'project_spreadsheet_upload') return false;
+  const hasParentLineage = Boolean(
+    source.lineageMeta?.parentSourceId ||
+    (Array.isArray(source.lineageMeta?.parentSourceIds) && source.lineageMeta.parentSourceIds.length > 0)
+  );
+  if (hasParentLineage && transform !== 'shared_database_publish') return false;
   return true;
 }
 export function sources() {
@@ -699,7 +766,16 @@ export function createBookmark(projectId, { name, url, folderId = null }) {
   }
   return put('bookmark', randomUUID(), { projectId, folderId, name: nameOf(name) || link.hostname, url: link.href }, { summary: '收藏网页', projectId });
 }
-export function projectSummary() { return list('project').sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id)).map(p => ({ ...p, sessions: p.deletedAt ? [] : sessions(p.id) })); }
+export function projectSummary() {
+  return list('project')
+    .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id))
+    .map(p => ({
+      ...p,
+      projectDir: p.projectDir || getRecordedAbsPath('project', p.id) || null,
+      relPath: getRecordedRelPath('project', p.id) || null,
+      sessions: p.deletedAt ? [] : sessions(p.id)
+    }));
+}
 
 if (!get('system', 'project-assets-v1')) {
   if (!get('source', defaultSource)) put('source', defaultSource, { name: '模拟随访病例', parentId: null, rowIds: null, tableId: null, visibility: 'private', readOnly: false, privacyMode: 'schema_only' });

@@ -752,6 +752,16 @@ export async function commitAssetVersion(assetKind, assetId, {
   return decodeCommitRow(db.prepare('SELECT * FROM vcs_commits WHERE sha=?').get(sha), scopeKey);
 }
 
+// Edits to linked rows create commits without changing the project table's metadata.
+export function activeTableEditTimes() {
+  const heads = db.prepare(`
+    SELECT c.asset_id, c.created FROM vcs_branches b
+    JOIN vcs_commits c ON c.sha = b.head_sha
+    WHERE b.is_active = 1 AND c.asset_kind = 'table'
+  `).all();
+  return new Map(heads.map(row => [row.asset_id, row.created]));
+}
+
 export async function recordSourceAndLinkedTablesCommit(sourceId, { actor = 'human', message = '更新数据记录', projectId = null } = {}) {
   if (!sourceId) return;
   const chain = sourceLineage(sourceId);

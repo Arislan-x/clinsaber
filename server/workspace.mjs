@@ -5,7 +5,7 @@ import path from 'node:path';
 import Papa from 'papaparse';
 import { dataDir, get, list, put, remove, versions, history, chatSession, createChatSession, messages, addMessage } from './store.mjs';
 import { addRow, updateRow, addField, createDataTable } from './baserow.mjs';
-import { analyses, analysisSummaryForExport, runAnalysis, rerunAnalysis, presets, synchronizeAnalyses } from './analysis.mjs';
+import { analyses, decorate as decorateAnalysis, analysisSummaryForExport, runAnalysis, rerunAnalysis, presets, synchronizeAnalyses } from './analysis.mjs';
 import { addPaper, addPaperClaim, updatePaper, searchPubMed, enrichPaperMetadata, saveDocument, appendAnalysis, syncDocumentAnalysis, insertCitation, exportDocx, publicSettings } from './domain.mjs';
 import { exportBibliography, inspectLocalZoteroAsync, parseBibliography, pushPapersToLiveZotero, readLocalZoteroItems } from './zotero.mjs';
 import { agentStatus, runAgent, cancelActiveRun } from './agent.mjs';
@@ -17,7 +17,7 @@ import {
 } from './projects.mjs';
 import { catalogAction, catalogState, createTool } from './catalog.mjs';
 import { projectPolicy, saveProjectPolicy, checkpoints, feedbackLogs, resolveCheckpoint, createCheckpoint } from './checkpoints.mjs';
-import { callTool, setActiveUiProjectId } from './tools.mjs';
+import { callTool, setActiveUiProjectId, getMcpBridgeStatus } from './tools.mjs';
 import { verifyProjectTable, listRulePacks } from './verifier.mjs';
 import { fetchResearchPage, clipPageToDocument, searchClinicalTrials } from './browser.mjs';
 import { listSkills, saveSkill, removeSkill, runSkill } from './skills.mjs';
@@ -32,7 +32,7 @@ import {
   getGitHistory, getGitCommitDetail, createGitBranch, switchGitBranch, createGitTag, restoreGitCommit
 } from './vcs.mjs';
 import {
-  bilingualSyncDocument, exportManuscriptByFormat, saveManuscriptAsProjectFile,
+  bilingualSyncDocument, exportManuscriptByFormat, exportManuscriptMarkdown, saveManuscriptAsProjectFile,
   createPptxAssetFile, updatePptxAssetTheme, createTextOrHtmlAssetFile, updateTextOrHtmlAssetFile,
   convertFileToNativeDocument, verifyDocumentProseWithLineage
 } from './documents-suite.mjs';
@@ -47,6 +47,25 @@ import { assessDeliveryFreshness, setDeliveryMode, enforceDeliveryFreshness } fr
 import { assertUiAdminRequest } from './ui-auth.mjs';
 import { buildPrismPzfxForAnalysis } from './prism-export.mjs';
 import { exportAnalysisToAi, exportAnalysisToVectorPptx } from './vector-export.mjs';
+import {
+  decorateProjectAssetPaths,
+  getDefaultProjectsParentDir,
+  isEditableTextFormat,
+  isPreviewableFileFormat,
+  mimeForFileFormat,
+  normalizeFileFormat,
+  openTargetWithDefaultApp,
+  pickNativeFolderDialog,
+  projectAreaAbsPath,
+  relocateProjectExplicitDir,
+  resolveAnalysisArtifactPath,
+  resolveAnalysisDiskDir,
+  resolveNativeDocumentDiskPath,
+  resolveProjectFileDiskPath,
+  revealTargetInExplorer,
+  syncProjectExplicitFilesystem,
+  writeProjectFileBlob
+} from './project-fs.mjs';
 
 const formats = {
   pdf: 'application/pdf',
@@ -60,40 +79,12 @@ const formats = {
   ppt: 'application/vnd.ms-powerpoint'
 };
 const allowedAnalysisFiles = new Set(['figure.svg', 'figure.png', 'figure-layout.json', 'cohort.csv', 'analysis.R', 'summary.csv', 'derived.csv']);
-const blobDir = path.join(dataDir, 'documents');
 const notFound = () => Object.assign(new Error('没有找到该资源。'), { status: 404 });
 
-async function revealStoredFile(id) {
-  let filePath;
-  try {
-    const directory = realpathSync(blobDir);
-    const candidate = realpathSync(path.join(directory, id));
-    if (path.dirname(candidate) === directory && statSync(candidate).isFile()) filePath = candidate;
-  } catch {
-    throw notFound();
-  }
-  if (!filePath) throw notFound();
-
-  const windows = process.platform === 'win32';
-  let command = 'xdg-open';
-  let args = [path.dirname(filePath)];
-  if (windows) {
-    command = path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
-    // Explorer parses /select,"path" as a single command-line argument.
-    args = ['/select,"' + filePath + '"'];
-  } else if (process.platform === 'darwin') {
-    command = '/usr/bin/open';
-    args = ['-R', filePath];
-  }
-
-  await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: windows });
-    child.once('error', () => reject(Object.assign(new Error('无法打开文件所在的文件夹。'), { status: 500 })));
-    child.once('spawn', () => {
-      child.unref();
-      resolve();
-    });
-  });
+function assertJsonPostReveal(req, method) {
+  if (method !== 'POST') throw notFound();
+  const mime = req.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
+  if (mime !== 'application/json') throw Object.assign(new Error('请在工作站目录中打开文件或目录所在的本地文件夹。'), { status: 415 });
 }
 
 function binary(res, buffer, mime, filename, attachment = false) {
@@ -124,19 +115,27 @@ function snapshot(projectId) {
     || get('tool_asset', project.id + ':tool:r')?.name === 'R 统计分析') {
     ensureProjectRoots(project);
   }
+  syncProjectExplicitFilesystem(projectId, { scanDisk: true });
+  const decorated = decorateProjectAssetPaths(projectId, {
+    project: projectOf(projectId),
+    folders: projectAssets('asset_folder', projectId).filter(f => !f.isRoot),
+    analyses: analyses(projectId),
+    documents: projectAssets('document', projectId),
+    files: projectAssets('document_file', projectId)
+  });
   return {
-    project,
+    project: decorated.project,
     policy: projectPolicy(projectId),
     sources: sources(),
     tables: tables(projectId),
-    folders: projectAssets('asset_folder', projectId).filter(f => !f.isRoot),
+    folders: decorated.folders,
     literature: list('literature').filter(p => !p.deletedAt),
     paperLinks: paperLinks(projectId),
     paperEdges: list('paper_edge'),
     edgeTypes,
-    documents: projectAssets('document', projectId),
-    files: projectAssets('document_file', projectId),
-    analyses: analyses(projectId),
+    documents: decorated.documents,
+    files: decorated.files,
+    analyses: decorated.analyses,
     bookmarks: projectAssets('bookmark', projectId),
     tools: projectAssets('tool_asset', projectId),
     skills: listSkills(projectId),
@@ -151,7 +150,8 @@ function snapshot(projectId) {
     versions: versions(),
     settings: publicSettings(),
     mailSettings: publicMailSettings(),
-    agent: agentStatus()
+    agent: agentStatus(),
+    mcp: getMcpBridgeStatus()
   };
 }
 
@@ -181,7 +181,30 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
   }
   if (parts[0] === 'projects') {
     if (parts.length === 1 && method === 'GET') return json(res, projectSummary());
-    if (parts.length === 1 && method === 'POST') return json(res, createProject(await body(req)), 201);
+    if (parts.length === 2 && parts[1] === 'default-dir' && method === 'GET') {
+      return json(res, { defaultParentDir: getDefaultProjectsParentDir() });
+    }
+    if (parts.length === 2 && parts[1] === 'pick-folder' && method === 'POST') {
+      assertUiAdminRequest(req, '打开本机文件夹选择器');
+      const b = await body(req);
+      return json(res, await pickNativeFolderDialog({ initialDir: b?.initialDir || '' }));
+    }
+    if (parts.length === 1 && method === 'POST') {
+      const b = await body(req);
+      if (b?.projectDir || b?.project_dir) {
+        assertUiAdminRequest(req, '在指定本机路径新建研究项目');
+      }
+      return json(res, createProject(b), 201);
+    }
+    if (parts.length === 3 && parts[2] === 'location' && method === 'PATCH') {
+      assertUiAdminRequest(req, '更改研究项目文件夹位置');
+      const b = await body(req);
+      const updated = relocateProjectExplicitDir(parts[1], b?.projectDir || b?.project_dir || '', {
+        appendProjectName: Boolean(b?.appendProjectName),
+        actor: 'human'
+      });
+      return json(res, updated);
+    }
     if (parts.length === 2 && method === 'DELETE') return json(res, setProjectDeleted(parts[1], true));
     if (parts.length === 3 && parts[2] === 'restore' && method === 'POST') return json(res, setProjectDeleted(parts[1], false));
     throw notFound();
@@ -193,6 +216,32 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
   if (area === 'state' && method === 'GET') {
     setActiveUiProjectId(projectId);
     return json(res, snapshot(projectId));
+  }
+  // Preview one catalog entry without loading a workspace or changing the active MCP project.
+  if (area === 'preview' && method === 'GET' && cmd && parts.length === 5) {
+    assertUiAdminRequest(req, '跨项目只读预览');
+    const kind = id;
+    const assetId = decodeURIComponent(cmd);
+    if (kind === 'document') {
+      const doc = owned('document', assetId, projectId);
+      return json(res, {
+        kind, markdown: exportManuscriptMarkdown(doc.id),
+        secondary: doc.bilingual?.enabled ? doc.bilingual.secondaryMarkdown || doc.bilingual.sourceMarkdown : undefined
+      });
+    }
+    if (kind === 'analysis') {
+      const { n, rows, chart, stale, runId, output, code, tableName } = decorateAnalysis(owned('analysis', assetId, projectId));
+      return json(res, { kind, n, rows, chart, stale, runId, output, code, tableName });
+    }
+    if (kind === 'file') return json(res, { kind, file: owned('document_file', assetId, projectId) });
+    if (kind === 'bookmark') return json(res, { kind, bookmark: owned('bookmark', assetId, projectId) });
+    if (kind === 'paper') {
+      const link = owned('paper_link', assetId, projectId);
+      const paper = get('literature', link.paperId);
+      if (!paper || paper.deletedAt) throw notFound();
+      return json(res, { kind, paper });
+    }
+    throw notFound();
   }
   if (area === 'sixlib' && method === 'GET') return json(res, computeSixLibraryGraph(projectId));
   if (area === 'freshness' && method === 'GET') return json(res, await assessDeliveryFreshness(projectId));
@@ -265,7 +314,24 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
     const b = await body(req);
     return json(res, await resolveCheckpoint(projectId, id, b, callTool));
   }
-  if (area === 'folders' && method === 'POST') return json(res, createFolder(projectId, await body(req)), 201);
+  if (area === 'folders' && id === 'reveal') {
+    assertJsonPostReveal(req, method);
+    const b = await body(req);
+    const targetArea = b?.area === 'analysis' ? 'analysis' : 'document';
+    const targetFolderId = b?.folderId ? folderSlot(projectId, targetArea, b.folderId) : null;
+    if (targetFolderId) checkFolder(projectId, targetArea, targetFolderId);
+    try {
+      syncProjectExplicitFilesystem(projectId, { scanDisk: false });
+      const absDir = projectAreaAbsPath(projectId, targetArea, targetFolderId);
+      if (!absDir) throw notFound();
+      await revealTargetInExplorer(absDir, { selectFile: false });
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      return json(res, { error: '无法定位该目录的本地文件夹。', code: 'local_file_unavailable' }, 404);
+    }
+    return json(res, { ok: true });
+  }
+  if (area === 'folders' && !id && method === 'POST') return json(res, createFolder(projectId, await body(req)), 201);
   if (area === 'sources' && id === 'subset' && method === 'POST') return json(res, await createSubset(await body(req)), 201);
   if (area === 'sources' && id === 'inspect' && method === 'POST') {
     const b = await body(req);
@@ -278,12 +344,15 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
     const parsed = await parseSpreadsheetBuffer(buf, b.filename || '', { sheetName: b.sheetName });
     const tableName = String(b.name || '').trim() || String(b.filename || '').replace(/\.(xlsx|csv|tsv)$/i, '').trim() || '导入数据表';
     const tableId = await createDataTable(tableName, parsed.fields, parsed.rows);
+    const isProjectOnly = b.visibility === 'project_only' || Boolean(b.projectScoped);
     const source = saveSource({
       name: tableName,
       tableId,
-      visibility: b.visibility,
+      visibility: isProjectOnly ? 'private' : b.visibility,
       privacyMode: b.privacyMode,
-      sourceUrl: b.sourceUrl || ''
+      sourceUrl: b.sourceUrl || '',
+      projectScoped: isProjectOnly,
+      ownerProjectId: projectId || null
     });
     await commitAssetVersion('source', source.id, { actor: 'human', message: `导入初始数据表「${tableName}」（${parsed.rows.length} 行 · ${parsed.fields.length} 列）` });
     if (b.linkToProject) {
@@ -534,15 +603,29 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
       const { filename, xml } = buildPrismPzfxForAnalysis(projectId, id);
       return binary(res, Buffer.from(xml, 'utf8'), 'application/xml; charset=utf-8', filename, true);
     }
+    if (id && cmd === 'reveal') {
+      assertJsonPostReveal(req, method);
+      try {
+        const a = owned('analysis', id, projectId);
+        const dir = resolveAnalysisDiskDir(a, projectId);
+        if (!dir || !existsSync(dir)) throw notFound();
+        await revealTargetInExplorer(dir, { selectFile: false });
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        return json(res, { error: '无法定位该统计分析的本地文件夹。', code: 'local_file_unavailable' }, 404);
+      }
+      return json(res, { ok: true });
+    }
     if (id && allowedAnalysisFiles.has(cmd) && method === 'GET') {
       const a = owned('analysis', id, projectId);
       if (['cohort.csv', 'derived.csv', 'analysis.R'].includes(cmd) && a.sourceId && (() => { try { return sourceProtection(a.sourceId).privacyMode === 'schema_only'; } catch { return false; } })()) {
         assertUiAdminRequest(req, '读取受保护队列分析底层快照');
       }
-      const targetFile = path.join(dataDir, 'analyses', a.runId || id, cmd);
+      const targetFile = resolveAnalysisArtifactPath(a, cmd, projectId);
       if (cmd === 'figure-layout.json' && !existsSync(targetFile)) {
         return json(res, { fallback: true });
       }
+      if (!existsSync(targetFile)) throw notFound();
       const data = readFileSync(targetFile);
       const mime = cmd.endsWith('.svg') ? 'image/svg+xml'
         : cmd.endsWith('.png') ? 'image/png'
@@ -657,6 +740,18 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
       });
       return json(res, { source: saved.source, projectTable: saved.projectTable }, 201);
     }
+    if (cmd === 'reveal') {
+      assertJsonPostReveal(req, method);
+      try {
+        const docPath = resolveNativeDocumentDiskPath(doc, projectId);
+        if (!docPath || !existsSync(docPath)) throw notFound();
+        await revealTargetInExplorer(docPath, { selectFile: true });
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        return json(res, { error: '无法定位该原生文稿的本地文件。', code: 'local_file_unavailable' }, 404);
+      }
+      return json(res, { ok: true });
+    }
     if (cmd === 'verify-prose' && method === 'POST') {
       return json(res, await verifyDocumentProseWithLineage(projectId, id));
     }
@@ -681,26 +776,52 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
       return json(res, createTextOrHtmlAssetFile(projectId, b, 'human'), 201);
     }
     if (!id && method === 'POST') {
-      const title = path.basename(u.searchParams.get('name') || '').slice(0, 220);
-      const format = title.split('.').at(-1).toLowerCase();
+      const title = path.basename(u.searchParams.get('name') || '').trim().slice(0, 220);
+      if (!title || title === '.' || title === '..') throw new Error('请输入有效的文件名称。');
+      const format = normalizeFileFormat(title);
       const folderId = folderSlot(projectId, 'document', u.searchParams.get('folder'));
-      if (!Object.hasOwn(formats, format)) throw new Error('请选择 Word、PowerPoint、PDF、HTML、TXT 或 Markdown 文件。');
       checkFolder(projectId, 'document', folderId);
-      const data = await upload(req); const fileId = randomUUID(); mkdirSync(blobDir, { recursive: true }); writeFileSync(path.join(blobDir, fileId), data);
-      return json(res, put('document_file', fileId, { projectId, folderId, title, format: format === 'htm' ? 'html' : format, size: data.length }, { summary: '导入项目文件', projectId }), 201);
+      const data = await upload(req);
+      const fileId = randomUUID();
+      const saved = put('document_file', fileId, {
+        projectId,
+        folderId,
+        title,
+        format,
+        size: data.length,
+        createdAt: new Date().toISOString()
+      }, { summary: '导入项目文件', projectId });
+      writeProjectFileBlob(projectId, saved, data);
+      return json(res, { ...saved, previewable: isPreviewableFileFormat(format) }, 201);
     }
     if (id && cmd === 'render' && method === 'GET') {
       const f = owned('document_file', id, projectId);
       if (!['html', 'htm'].includes(f.format)) throw new Error('仅 HTML 文件支持沙盒网页渲染预览。');
-      return binary(res, readFileSync(path.join(blobDir, id)), 'text/html; charset=utf-8', f.title, false);
+      const diskPath = resolveProjectFileDiskPath(f, projectId);
+      if (!diskPath || !existsSync(diskPath)) throw notFound();
+      return binary(res, readFileSync(diskPath), 'text/html; charset=utf-8', f.title, false);
     }
     if (id && cmd === 'reveal') {
-      if (method !== 'POST') throw notFound();
-      const mime = req.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
-      if (mime !== 'application/json') throw Object.assign(new Error('请在文稿库中打开文件所在的文件夹。'), { status: 415 });
+      assertJsonPostReveal(req, method);
       try {
         const file = owned('document_file', id, projectId);
-        await revealStoredFile(file.id);
+        const filePath = resolveProjectFileDiskPath(file, projectId);
+        if (!filePath || !existsSync(filePath)) throw notFound();
+        await revealTargetInExplorer(filePath, { selectFile: true });
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        return json(res, { error: '无法定位该文件的本地副本。', code: 'local_file_unavailable' }, 404);
+      }
+      return json(res, { ok: true });
+    }
+    if (id && cmd === 'open') {
+      assertJsonPostReveal(req, method);
+      assertUiAdminRequest(req, '调用本机默认程序打开项目文件');
+      try {
+        const file = owned('document_file', id, projectId);
+        const filePath = resolveProjectFileDiskPath(file, projectId);
+        if (!filePath || !existsSync(filePath)) throw notFound();
+        await openTargetWithDefaultApp(filePath);
       } catch (error) {
         if (error.status !== 404) throw error;
         return json(res, { error: '无法定位该文件的本地副本。', code: 'local_file_unavailable' }, 404);
@@ -736,9 +857,12 @@ export async function routeWorkspace({ req, res, u, method, json, body }) {
           action: 'download_file'
         });
       }
-      const isRawText = u.searchParams.has('raw') || (['html', 'htm'].includes(f.format) && !u.searchParams.has('download'));
-      const mime = isRawText ? 'text/plain; charset=utf-8' : formats[f.format];
-      return binary(res, readFileSync(path.join(blobDir, id)), mime, f.title, u.searchParams.has('download') || ['doc', 'ppt'].includes(f.format));
+      const diskPath = resolveProjectFileDiskPath(f, projectId);
+      if (!diskPath || !existsSync(diskPath)) throw notFound();
+      const isRawText = (u.searchParams.has('raw') && isEditableTextFormat(f.format)) || (['html', 'htm'].includes(f.format) && !u.searchParams.has('download'));
+      const mime = isRawText ? 'text/plain; charset=utf-8' : mimeForFileFormat(f.format);
+      const forceAttachment = u.searchParams.has('download') || !isPreviewableFileFormat(f.format);
+      return binary(res, readFileSync(diskPath), mime, f.title, forceAttachment);
     }
   }
   if (area === 'forge') {

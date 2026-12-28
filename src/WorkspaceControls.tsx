@@ -1,8 +1,10 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { X, LoaderCircle, Check, Search, Plus, BookOpen, ChevronRight, Trash2, ListFilter, ArrowUp, ArrowDown, Columns3, Upload, SlidersHorizontal, Cpu, ShieldCheck, Info, Sun, Moon, Download, Terminal, Copy, Languages, RefreshCw, HardDrive, ExternalLink } from 'lucide-react';
-import type { Settings, LocalMtEnvironmentReport, Paper, Row, Field, Filter, FilterRule, Source, ProjectTable, SpreadsheetInspectResult, WorkspaceState, Catalog, ZoteroStatus } from './types';
+import type { Settings, LocalMtEnvironmentReport, Paper, Row, Field, Filter, FilterRule, Source, ProjectTable, SpreadsheetInspectResult, WorkspaceState, Catalog, ZoteroStatus, McpBridgeStatus } from './types';
 import { api, apiRequest, localizeServerText } from './api';
-import { followupStatuses, useI18n, type UILang } from './i18n';
+import { followupStatuses, formatCompactTime, useI18n, type UILang } from './i18n';
+import { DesktopSetting } from './DesktopControls';
+import { version as appVersion } from '../package.json';
 import { parseClientSpreadsheet } from './spreadsheet-client';
 
 export function EditableCell({
@@ -393,6 +395,8 @@ interface AcriManifestInfo {
   activeProjectId: string;
   activeProjectName: string;
   toolCount: number;
+  projects?: { id: string; name: string }[];
+  mcp?: McpBridgeStatus;
   runtime: {
     workspaceRoot: string;
     nodeBin: string;
@@ -462,6 +466,7 @@ export function SettingsDialog({
   const [storeResponses, setStoreResponses] = useState(settings.storeResponses);
   const [allowHttp, setAllowHttp] = useState(settings.allowInsecureHttp);
   const [acriInfo, setAcriInfo] = useState<AcriManifestInfo | null>(null);
+  const [mcpLive, setMcpLive] = useState<McpBridgeStatus | null>(state?.mcp || null);
   const [mcpSetup, setMcpSetup] = useState<'agent' | 'codex' | 'claude' | 'json'>('agent');
   const [copiedSlot, setCopiedSlot] = useState<string>('');
   const [localMtEnv, setLocalMtEnv] = useState<LocalMtEnvironmentReport | null>(null);
@@ -808,11 +813,28 @@ export function SettingsDialog({
   }
 
   useEffect(() => {
+    if (state?.mcp) setMcpLive(state.mcp);
+  }, [state?.mcp]);
+
+  useEffect(() => {
+    const onMcpStream = (ev: Event) => {
+      const pkt = (ev as CustomEvent<McpBridgeStatus>).detail;
+      if (pkt) setMcpLive(pkt);
+    };
+    window.addEventListener('clinsaber:mcp-status', onMcpStream);
+    return () => window.removeEventListener('clinsaber:mcp-status', onMcpStream);
+  }, []);
+
+  useEffect(() => {
     if (tab !== 'agents') return;
     let alive = true;
     const projParam = state?.project?.id ? `?project=${encodeURIComponent(state.project.id)}` : '';
     api<AcriManifestInfo>(`/tools${projParam}`)
-      .then(res => { if (alive) setAcriInfo(res); })
+      .then(res => {
+        if (!alive) return;
+        setAcriInfo(res);
+        if (res.mcp) setMcpLive(res.mcp);
+      })
       .catch(() => { /* ignore */ });
     return () => { alive = false; };
   }, [tab, state?.project?.id]);
@@ -1000,6 +1022,8 @@ export function SettingsDialog({
                   <option value="en">English</option>
                 </select>
               </div>
+
+              <DesktopSetting />
 
               {scope && state && (
                 <div className="cgpt-row">
@@ -1590,16 +1614,16 @@ export function SettingsDialog({
               ? [
                   `Take over my running local ClinSaber clinical research workstation (${apiUrl}, active project: "${projName}", project ID: "${projId}").`,
                   `1. Run GET ${apiUrl}/api/tools?project=${projId} to discover all ${toolTotal} six-library tool JSON schemas and ACRI clinical rigor invariants.`,
-                  `2. Invoke tools via POST ${apiUrl}/api/tools/<toolName> with headers "Content-Type: application/json" and "x-clinsaber-project: ${projId}" (start with workspace_read). Every edit updates my live ClinSaber client canvas in real time via SSE.`,
-                  `3. Enforce ACRI guardrails: audit independent patient units before inferential P-values (data_clean_and_precipitate), persist intermediate/derived tables with Git commits, respect schema_only zero row-level PHI egress, and bind R runId snapshots to bilingual manuscripts and PPTX slides.`,
+                  `2. Invoke tools via POST ${apiUrl}/api/tools/<toolName> with headers "Content-Type: application/json" and "x-clinsaber-project: ${projId}" (start with workspace_read; if creating a new project via project_create, pass your current workspace directory as project_dir so manuscripts/files live directly in your project folder and statistical analyses live in Statistical_Analyses/). Every edit updates my live ClinSaber client canvas in real time via SSE.`,
+                  `3. Enforce ACRI guardrails: audit independent patient units before inferential P-values (data_clean_and_precipitate), persist intermediate/derived tables with Git commits, respect schema_only zero row-level PHI egress, and bind R runId snapshots to bilingual manuscripts (.csmd) and PPTX slides.`,
                   `My research task: [Describe your goal here, e.g., deduplicate the active cohort, run SCI Table 1 and survival analysis, and update the bilingual draft]`
                 ].join('\n')
               : [
-                  `请连接并实时操控我本机正在运行的 ClinSaber 临床科研工作站（${apiUrl}，当前课题：「${projName}」，Project ID：${projId}）。`,
+                  `请连接并实时操控我本机正在运行的 ClinSaber 临床科研工作站（${apiUrl}，当前项目：「${projName}」，Project ID：${projId}）。`,
                   `1. 先请求 GET ${apiUrl}/api/tools?project=${projId} 自动发现全部 ${toolTotal} 个六库工具 Schema 与 ACRI 临床科研护栏规范；`,
-                  `2. 通过 POST ${apiUrl}/api/tools/<toolName>（请求头带 Content-Type: application/json 与 x-clinsaber-project: ${projId}，先调 workspace_read）直接驱动客户端画布实时刷新；`,
-                  `3. 严格执行 ACRI 四大铁律：计算推断性 P 值前先核查独立患者单元防伪重复（data_clean_and_precipitate）、主动沉淀中间表与派生表并提交内置 Git、遵守 schema_only 零患者明细出域、统计快照保血缘同步至双语文稿与 PPTX。`,
-                  `我的具体科研任务是：【在此输入需求，例如：对当前课题数据表完成独立患者去重，运行 SCI 三线基线表与生存分析，并同步更新双语初稿】`
+                  `2. 通过 POST ${apiUrl}/api/tools/<toolName>（请求头带 Content-Type: application/json 与 x-clinsaber-project: ${projId}，先调 workspace_read；若需调用 project_create 新建项目，请将你当前所在工作区文件夹绝对路径传入 project_dir，使项目文稿原位直读该目录、统计分析落盘在 Statistical_Analyses/）直接驱动客户端画布实时刷新；`,
+                  `3. 严格执行 ACRI 四大铁律：计算推断性 P 值前先核查独立患者单元防伪重复（data_clean_and_precipitate）、主动沉淀中间表与派生表并提交内置 Git、遵守 schema_only 零患者明细出域、统计快照保血缘同步至双语文稿（.csmd）与 PPTX。`,
+                  `我的具体科研任务是：【在此输入需求，例如：对当前项目数据表完成独立患者去重，运行 SCI 三线基线表与生存分析，并同步更新双语初稿】`
                 ].join('\n');
 
             const mcpEnv = { CLINSABER_API_URL: apiUrl, CLINSABER_PROJECT_ID: projId };
@@ -1643,22 +1667,132 @@ export function SettingsDialog({
             }[mcpSetup];
             const mcpCopySlot = `mcp:${mcpSetup}`;
 
+            const mcpSnapshot = mcpLive || acriInfo?.mcp || state?.mcp || null;
+            const mcpSessions = mcpSnapshot?.sessions || [];
+            const mcpRecentSteps = mcpSnapshot?.recentSteps || [];
+            const projectNameById = new Map((acriInfo?.projects || []).map(p => [p.id, p.name]));
+            if (state?.project?.id) projectNameById.set(state.project.id, state.project.name);
+
             return (
               <div className="cgpt-rows cgpt-agent-bridge">
                 <div className="cgpt-status-bar">
                   <span className="status-dot" />
                   <span>
                     {t(
-                      `ACRI 接口已就绪：${apiUrl} · ${toolTotal} 个六库工具 · 当前联动课题「${projName}」`,
+                      `ACRI 接口已就绪：${apiUrl} · ${toolTotal} 个六库工具 · 当前联动项目「${projName}」`,
                       `ACRI Bridge Online: ${apiUrl} · ${toolTotal} tools · Active project "${projName}"`
                     )}
                   </span>
                 </div>
 
+                <div className="cgpt-bridge-card cgpt-mcp-live-card" role="status" aria-live="polite">
+                  <div className="cgpt-bridge-head">
+                    <div>
+                      <strong>{t('已连接客户端与实时调用状态', 'Connected MCP Clients & Live Activity')}</strong>
+                      <small>
+                        {t(
+                          '支持多个外部 MCP 客户端（1 对多）同时接入同一工作站；工具执行结果通过 SSE 实时同步至六库画布。',
+                          'Multiple MCP hosts (1-to-N) can connect concurrently; tool mutations stream live onto the six-library canvas.'
+                        )}
+                      </small>
+                    </div>
+                    {mcpSessions.length > 0 ? (
+                      <span className="cgpt-pill-ok cgpt-tabular-num">
+                        {t(`已连接 ${mcpSessions.length} 个客户端`, `${mcpSessions.length} Connected`)}
+                      </span>
+                    ) : (
+                      <span className="cgpt-kbd-hint cgpt-tabular-num">
+                        {t('当前 0 个活跃连接', '0 Active Connections')}
+                      </span>
+                    )}
+                  </div>
+
+                  {mcpSessions.length > 0 ? (
+                    <div className="cgpt-mcp-session-list">
+                      {mcpSessions.map(sess => {
+                        const targetLabel = !sess.projectId || sess.projectId === '__active__'
+                          ? t(`跟随当前项目（${projName}）`, `Follows active project (${projName})`)
+                          : (projectNameById.get(sess.projectId) || sess.projectId);
+                        return (
+                          <div key={sess.id} className={'cgpt-mcp-session-row' + (sess.activeTool ? ' is-running' : '')}>
+                            <div className="cgpt-mcp-session-main">
+                              {sess.activeTool ? (
+                                <LoaderCircle size={13} className="spin cgpt-mcp-session-icon" aria-hidden="true" />
+                              ) : (
+                                <span className="status-dot" aria-hidden="true" />
+                              )}
+                              <strong>{sess.clientName}</strong>
+                              {sess.clientVersion && <span className="cgpt-kbd-hint cgpt-tabular-num">v{sess.clientVersion}</span>}
+                              <span className="cgpt-mcp-proto-tag">
+                                {sess.transport === 'http' ? 'ACRI HTTP' : 'STDIO MCP'}
+                              </span>
+                            </div>
+                            <div className="cgpt-mcp-session-meta cgpt-tabular-num">
+                              <span>{t('项目：', 'Project: ')}{targetLabel}</span>
+                              <span>·</span>
+                              <span>{t(`累计调用 ${sess.callCount} 次`, `${sess.callCount} call(s)`)}</span>
+                              {sess.activeToolLabel ? (
+                                <>
+                                  <span>·</span>
+                                  <span className="cgpt-mcp-active-tool">
+                                    {t(`正在执行：${sess.activeToolLabel}`, `Running: ${sess.activeToolLabel}`)}
+                                  </span>
+                                </>
+                              ) : sess.lastToolLabel ? (
+                                <>
+                                  <span>·</span>
+                                  <span>
+                                    {t(`最近：${sess.lastToolLabel}`, `Last: ${sess.lastToolLabel}`)}
+                                    {sess.lastToolAt ? ` (${formatCompactTime(sess.lastToolAt, lang)})` : ''}
+                                  </span>
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="quiet-hint cgpt-mcp-empty">
+                      {t(
+                        '暂未检测到活跃的外部 MCP 会话。按下方任一方式在 Codex、Antigravity 或 Claude Code 中启动连接后，此处与顶栏状态胶囊会自动亮起。',
+                        'No active MCP session detected yet. Once connected from Codex, Antigravity, or Claude Code using any snippet below, this panel and the topbar indicator light up automatically.'
+                      )}
+                    </p>
+                  )}
+
+                  {mcpRecentSteps.length > 0 && (
+                    <div className="cgpt-mcp-recent-trace">
+                      <div className="cgpt-mcp-trace-head">
+                        {t('最近外部调用记录', 'Recent External Tool Calls')}
+                      </div>
+                      <ul className="cgpt-mcp-trace-list">
+                        {mcpRecentSteps.slice().reverse().map(st => (
+                          <li key={st.id} className={'st-' + st.status}>
+                            <span className="cgpt-mcp-trace-badge">
+                              {st.status === 'running'
+                                ? t('执行中', 'Running')
+                                : st.status === 'checkpoint'
+                                  ? t('待核验', 'Pending')
+                                  : st.status === 'error'
+                                    ? t('异常', 'Error')
+                                    : t('完成', 'Done')}
+                            </span>
+                            <strong>{st.clientName}</strong>
+                            <span>{st.label}</span>
+                            {st.detail && <small>· {st.detail}</small>}
+                            <time className="cgpt-tabular-num">{formatCompactTime(st.at, lang)}</time>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
                 <div className="cgpt-bridge-card">
                   <div className="cgpt-bridge-head">
                     <div>
-                      <strong>{t('通过 HTTP 使用当前课题', 'Use the current project over HTTP')}</strong>
+                      <strong>{t('通过 HTTP 使用当前项目', 'Use the current project over HTTP')}</strong>
                       <small>
                         {t(
                           '把接管指令粘贴给能访问本机的智能体，再描述这次要做的研究任务。',
@@ -1762,7 +1896,7 @@ export function SettingsDialog({
                   <strong>ClinSaber</strong>
                   <small>{t('临床医生的 AI 原生科研工作站 (Clinician-centered Stateful Agent for Bilingual, Evidence-verified Research)', 'AI-Native Clinician Research Workstation & Stateful Harness')}</small>
                 </div>
-                <span className="cgpt-kbd-hint">v1.0.1</span>
+                <span className="cgpt-kbd-hint">v{appVersion}</span>
               </div>
 
               <div className="cgpt-row">
@@ -1786,7 +1920,7 @@ export function SettingsDialog({
               {state && (
                 <div className="cgpt-row">
                   <div className="cgpt-row-info">
-                    <strong>{t(`当前课题「${state.project.name}」资产总览`, `Active Project "${state.project.name}"`)}</strong>
+                    <strong>{t(`当前项目「${state.project.name}」资产总览`, `Active Project "${state.project.name}"`)}</strong>
                     <small>{t('六大常驻库实时持久化计数', 'Live asset counts across the six interconnected libraries')}</small>
                   </div>
                   <span className="cgpt-kbd-hint">
@@ -2061,13 +2195,13 @@ export function PaperDialog({ scope, folderId, addToProject, onClose, onAdded, o
                     type="button"
                     className="button compact"
                     disabled={busy}
-                    title={t('通过 127.0.0.1:23119 Zotero Connector 将当前课题文献直接推入运行中的 Zotero 客户端', 'Push active project papers directly into running Zotero 7 Desktop via 127.0.0.1:23119')}
+                    title={t('通过 127.0.0.1:23119 Zotero Connector 将当前项目文献直接推入运行中的 Zotero 客户端', 'Push active project papers directly into running Zotero 7 Desktop via 127.0.0.1:23119')}
                     onClick={async () => {
                       setBusy(true);
                       try {
                         const res = await api<{ pushedCount: number }>(`${scope}/literature/zotero-push`, 'POST', {});
                         setZoteroInfo(await api<ZoteroStatus>(`${scope}/literature/zotero`));
-                        window.alert(t(`已推送 ${res.pushedCount} 篇课题文献至运行中的 Zotero 客户端。`, `Pushed ${res.pushedCount} project references to running Zotero Desktop.`));
+                        window.alert(t(`已推送 ${res.pushedCount} 篇项目文献至运行中的 Zotero 客户端。`, `Pushed ${res.pushedCount} project references to running Zotero Desktop.`));
                       } catch (e) {
                         onError((e as Error).message);
                       } finally {
@@ -2269,7 +2403,9 @@ export function SpreadsheetImportDialog({
                 },
                 body: JSON.stringify({
                   name: cleanName,
-                  stage: 'intermediate',
+                  stage: 'raw',
+                  project_scoped: true,
+                  privacy_mode: 'full',
                   fields: parsed.fields,
                   rows: parsed.rows,
                   origin_area: 'data',
@@ -2348,8 +2484,8 @@ export function SpreadsheetImportDialog({
         <label>
           {t('数据归属与合规层级', 'Storage tier & compliance scope')}
           <select value={visibility} onChange={e => setVisibility(e.target.value as 'project_only' | 'private' | 'public')}>
-            <option value="project_only">{t(`📁 仅当前项目表格集（课题专属表，不进入共享/公共数据库）`, `📁 Current project tables only (do not add to Shared/Public Databases)`)}</option>
-            <option value="private">{t('🔒 共享私有数据库（跨课题复用原始主表 · 默认脱敏）', '🔒 Shared private database (cross-project root cohort · de-identified by default)')}</option>
+            <option value="project_only">{t(`📁 仅当前项目表格集（项目专属表，不进入共享/公共数据库）`, `📁 Current project tables only (do not add to Shared/Public Databases)`)}</option>
+            <option value="private">{t('🔒 共享私有数据库（跨项目复用原始主表 · 默认脱敏）', '🔒 Shared private database (cross-project root cohort · de-identified by default)')}</option>
             <option value="public">{t('🌍 共享公共参考数据库（如 TCGA/CGGA 公开主表 · 默认只读）', '🌍 Shared public reference database (e.g. TCGA/CGGA · read-only by default)')}</option>
           </select>
         </label>

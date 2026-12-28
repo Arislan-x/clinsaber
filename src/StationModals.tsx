@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
-  Compass, Download, ExternalLink, Flame, LoaderCircle, Mail,
+  Compass, Download, ExternalLink, Flame, FolderOpen, LoaderCircle, Mail,
   AlertTriangle, Play, Send, Settings2, ShieldAlert, ShieldCheck, Sparkles, Wand2, X, Check
 } from 'lucide-react';
 import { api, type StaleDeliveryItem } from './api';
 import { useStaleDelivery, type StaleOverride } from './StaleDeliveryDialog';
-import type { Analysis, AutonomyMode, FigureOptions, MailSettings, WorkspaceState } from './types';
+import type { Analysis, AutonomyMode, FigureOptions, MailSettings, ProjectSummary, WorkspaceState } from './types';
 import { useI18n } from './i18n';
 
 export function GuidedNextStepBanner({
@@ -725,5 +725,208 @@ export function StationMailModal({
     </div>
     {stale.dialog}
     </>
+  );
+}
+
+function previewJoinedFolderPath(baseDir: string, projectName: string, appendProjectName: boolean): string {
+  const cleanBase = baseDir.trim();
+  if (!cleanBase) return '';
+  if (!appendProjectName) return cleanBase;
+  const sep = cleanBase.includes('\\') || /^[A-Za-z]:/.test(cleanBase) ? '\\' : '/';
+  const trimmedBase = cleanBase.replace(/[\\/]+$/, '');
+  const safeName = projectName.trim()
+    .replace(/[<>:"/\\|?*]/g, '_')
+    .replace(/[. ]+$/g, '')
+    .slice(0, 48) || 'project';
+  const lastSeg = trimmedBase.split(/[\\/]/).filter(Boolean).at(-1) || '';
+  if (lastSeg.toLowerCase() === safeName.toLowerCase()) return trimmedBase;
+  return `${trimmedBase}${sep}${safeName}`;
+}
+
+export function ProjectFolderDialog({
+  mode,
+  targetProject,
+  onClose,
+  onError,
+  onCreated,
+  onRelocated
+}: {
+  mode: 'create' | 'relocate';
+  targetProject?: ProjectSummary | null;
+  onClose: () => void;
+  onError: (msg: string) => void;
+  onCreated?: (created: ProjectSummary) => Promise<void> | void;
+  onRelocated?: (updated: ProjectSummary) => Promise<void> | void;
+}) {
+  const { t } = useI18n();
+  const [name, setName] = useState(() => (mode === 'relocate' ? (targetProject?.name || '') : ''));
+  const [description, setDescription] = useState('');
+  const [baseDir, setBaseDir] = useState(() => (mode === 'relocate' ? (targetProject?.projectDir || '') : ''));
+  const [appendProjectName, setAppendProjectName] = useState(() => mode === 'create');
+  const [picking, setPicking] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void api<{ defaultParentDir?: string }>('/projects/default-dir')
+      .then(res => {
+        if (!active || !res?.defaultParentDir) return;
+        setBaseDir(prev => prev || res.defaultParentDir || '');
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function openNativePicker() {
+    setPicking(true);
+    try {
+      const res = await api<{ cancelled?: boolean; path?: string | null }>('/projects/pick-folder', 'POST', {
+        initialDir: baseDir.trim()
+      });
+      if (!res?.cancelled && res?.path) {
+        setBaseDir(res.path);
+      }
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setPicking(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (mode === 'create' && !name.trim()) {
+      onError(t('请输入项目名称。', 'Please enter a project name.'));
+      return;
+    }
+    if (!baseDir.trim()) {
+      onError(t('请选择或输入项目文件夹路径。', 'Please select or enter a project folder path.'));
+      return;
+    }
+    setSubmitting(true);
+    try {
+      if (mode === 'create') {
+        const created = await api<ProjectSummary>('/projects', 'POST', {
+          name: name.trim(),
+          description: description.trim(),
+          projectDir: baseDir.trim(),
+          appendProjectName
+        });
+        await onCreated?.(created);
+      } else if (targetProject) {
+        const updated = await api<ProjectSummary>(`/projects/${encodeURIComponent(targetProject.id)}/location`, 'PATCH', {
+          projectDir: baseDir.trim(),
+          appendProjectName
+        });
+        await onRelocated?.(updated);
+      }
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const effectiveProjectName = mode === 'create' ? name : (targetProject?.name || '');
+  const resolvedPreview = previewJoinedFolderPath(baseDir, effectiveProjectName.trim() || t('新项目', 'New project'), appendProjectName);
+
+  return (
+    <div className="modal-backdrop">
+      <form className="modal project-folder-modal" role="dialog" aria-label={mode === 'create' ? t('新建研究项目', 'New Research Project') : t('更改项目文件夹位置', 'Change Project Folder')} onSubmit={handleSubmit}>
+        <div className="modal-title">
+          <h2>
+            {mode === 'create'
+              ? t('新建研究项目', 'New Research Project')
+              : t(`更改项目「${targetProject?.name || ''}」文件夹位置`, `Change Folder for "${targetProject?.name || ''}"`)}
+          </h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t('关闭', 'Close')}><X size={18} /></button>
+        </div>
+
+        {mode === 'create' && (
+          <label className="field">
+            <span>{t('项目名称', 'Project Name')}</span>
+            <input
+              autoFocus
+              required
+              value={name}
+              placeholder={t('例如：POLE 超突变胶质瘤队列研究', 'e.g., POLE Hypermutated Glioma Cohort')}
+              onChange={e => setName(e.target.value)}
+            />
+          </label>
+        )}
+
+        {mode === 'relocate' && targetProject?.projectDir && (
+          <div className="project-folder-current">
+            <span>{t('当前项目目录：', 'Current folder: ')}</span>
+            <code>{targetProject.projectDir}</code>
+          </div>
+        )}
+
+        <label className="field">
+          <span>{t('项目文件夹位置（统计分析与文稿显式存储路径）', 'Project Folder Location (Explicit Path for Analyses & Manuscripts)')}</span>
+          <div className="project-folder-picker-row">
+            <input
+              required
+              value={baseDir}
+              placeholder={t('例如：D:\\科研项目', 'e.g., D:\\Research_Projects')}
+              onChange={e => setBaseDir(e.target.value)}
+            />
+            <button
+              type="button"
+              className="button"
+              disabled={picking || submitting}
+              onClick={() => void openNativePicker()}
+            >
+              {picking ? <LoaderCircle size={14} className="spin" /> : <FolderOpen size={14} />}
+              {picking ? t('正在打开…', 'Opening…') : t('选择文件夹…', 'Browse…')}
+            </button>
+          </div>
+        </label>
+
+        <label className="project-folder-subcheck">
+          <input
+            type="checkbox"
+            checked={appendProjectName}
+            onChange={e => setAppendProjectName(e.target.checked)}
+          />
+          <span>
+            {t('在所选目录下自动建立同名项目子文件夹（若已直接选中目标项目文件夹，可取消勾选）', 'Create a subfolder with the project name inside the selected directory (uncheck to use the selected folder directly)')}
+          </span>
+        </label>
+
+        {resolvedPreview && (
+          <div className="project-folder-preview">
+            <div>
+              <strong>{t('最终项目根目录：', 'Target project root: ')}</strong>
+              <code>{resolvedPreview}</code>
+            </div>
+            <small>
+              {mode === 'create'
+                ? t('文稿库将直接原位读取该文件夹内的既有文件与原生 .csmd 文稿（不移动原有文件），并建立 Statistical_Analyses/ 子文件夹存放 R 统计图表与脚本。', 'Will directly index existing files & native .csmd manuscripts in place without moving them, and create Statistical_Analyses/ for R figures & scripts.')
+                : t('确认后将自动迁移该项目现有的文稿文件与 Statistical_Analyses/ 统计成果至新文件夹，并直接原位读取目标文件夹内的既有文件。', 'Existing project manuscripts and Statistical_Analyses/ will be migrated to this folder, and any pre-existing files in the folder will be indexed in place.')}
+            </small>
+          </div>
+        )}
+
+        {mode === 'create' && (
+          <label className="field">
+            <span>{t('研究主题 / 备注（可选）', 'Research Topic / Notes (Optional)')}</span>
+            <input
+              value={description}
+              placeholder={t('例如：多组学整合诊断与生存随访', 'e.g., Multi-omics integrated diagnosis & survival')}
+              onChange={e => setDescription(e.target.value)}
+            />
+          </label>
+        )}
+
+        <div className="modal-actions">
+          <button type="button" className="button" disabled={submitting} onClick={onClose}>{t('取消', 'Cancel')}</button>
+          <button type="submit" className="button primary" disabled={submitting || picking}>
+            {submitting ? <LoaderCircle size={14} className="spin" /> : null}
+            {mode === 'create' ? t('创建项目', 'Create Project') : t('确认迁移至此文件夹', 'Confirm Folder Location')}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

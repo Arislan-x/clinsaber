@@ -8,6 +8,7 @@ import { dataDir, get, put, audit } from './store.mjs';
 import { projectOf, owned, projectDataset, sourceDataset, sourceLineage, sourceProtection, sourceOf, safeSummaryRows, shareableSummaryRows, tables, screenTextForSensitiveValues } from './projects.mjs';
 import { analyses, analysisSummaryForExport } from './analysis.mjs';
 import { exportManuscriptByFormat, exportManuscriptMarkdown } from './documents-suite.mjs';
+import { resolveAnalysisDiskDir, resolveProjectFileDiskPath } from './project-fs.mjs';
 import { extractFileText } from './checkpoints.mjs';
 import { buildXlsxBuffer } from './spreadsheet.mjs';
 import { enforceDeliveryFreshness } from './freshness.mjs';
@@ -126,9 +127,13 @@ async function inspectAttachments(projectId, attachments, { subject = '', bodyTe
       const stage = ds.stage || ds.table?.stage || 'raw';
       const lineage = ds.lineageMeta;
       const columnNames = ds.fields.map(field => field.name);
+      const plainRows = ds.rows.map(row => Object.fromEntries(columnNames.map(name => [name, row[name]])));
+      const lineageParentIds = [
+        ...(lineage?.parentSourceId ? [lineage.parentSourceId] : []),
+        ...(Array.isArray(lineage?.parentSourceIds) ? lineage.parentSourceIds : [])
+      ].filter(Boolean);
       const hasProtectedRows = lineage?.originArea === 'analysis'
-        && shareableSummaryRows(ds.rows.map(row => Object.fromEntries(columnNames.map(name => [name, row[name]]))),
-          lineage.parentSourceId).length < ds.rows.length;
+        && (lineageParentIds.length ? lineageParentIds : [null]).some(pid => shareableSummaryRows(plainRows, pid).length < ds.rows.length);
       if (hasProtectedRows || (prot.visibility === 'private' && (stage === 'raw' || prot.privacyMode === 'schema_only'))) {
         warnings.push({
           kind: 'table',
@@ -146,7 +151,7 @@ async function inspectAttachments(projectId, attachments, { subject = '', bodyTe
         const protectedDatasets = await getProtectedDatasets();
         if (protectedDatasets.length > 0) {
           if (Array.isArray(a.rows) && safeSummaryRows(a.rows).length < a.rows.length) flagged = true;
-          const runDir = path.join(dataDir, 'analyses', a.runId || a.id);
+          const runDir = resolveAnalysisDiskDir(a, projectId);
           const isProtectedSource = Boolean(a.sourceId && (() => { try { return sourceProtection(a.sourceId).privacyMode === 'schema_only'; } catch { return false; } })());
           const attachedTextFiles = isProtectedSource ? ['summary.csv', 'figure.svg'] : ['summary.csv', 'figure.svg', 'analysis.R'];
           for (const fname of attachedTextFiles) {
@@ -213,7 +218,7 @@ async function inspectAttachments(projectId, attachments, { subject = '', bodyTe
       const protectedDatasets = await getProtectedDatasets();
       if (protectedDatasets.length > 0) {
         let extractedText = '';
-        const fp = path.join(blobDir, f.id);
+        const fp = resolveProjectFileDiskPath(f, projectId);
         const textFormats = new Set(['txt', 'md', 'html', 'htm', 'csv', 'tsv', 'json', 'svg']);
         if (textFormats.has(String(f.format || '').toLowerCase()) && existsSync(fp)) {
           extractedText = readFileSync(fp, 'utf8');
@@ -263,8 +268,8 @@ async function resolveAttachmentFiles(projectId, specs, { datasets, projectAnaly
       });
     } else if (item.kind === 'file') {
       const f = owned('document_file', item.id, projectId);
-      const filePath = path.join(blobDir, f.id);
-      if (!existsSync(filePath)) continue;
+      const filePath = resolveProjectFileDiskPath(f, projectId);
+      if (!filePath || !existsSync(filePath)) continue;
       resolved.push({
         filename: f.title.replace(/[\\/:*?"<>|]/g, '_'),
         mime: 'application/octet-stream',
@@ -273,7 +278,7 @@ async function resolveAttachmentFiles(projectId, specs, { datasets, projectAnaly
     } else if (item.kind === 'analysis') {
       const a = projectAnalyses.find(x => x.id === item.id);
       if (!a) continue;
-      const runDir = path.join(dataDir, 'analyses', a.runId || a.id);
+      const runDir = resolveAnalysisDiskDir(a, projectId);
       const base = a.name.replace(/[\\/:*?"<>|]/g, '_');
       const isProtectedSource = Boolean(a.sourceId && (() => { try { return sourceProtection(a.sourceId).privacyMode === 'schema_only'; } catch { return false; } })());
       const fileSpecs = isProtectedSource && !allowPhiOverride

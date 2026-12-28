@@ -5,8 +5,7 @@ import JSZip from 'jszip';
 import { dataDir, get, list, put, addMessage, updateMessage, events } from './store.mjs';
 import { owned, projectOf } from './projects.mjs';
 import { captureWhyNotSpark } from './sparks.mjs';
-
-const blobDir = path.join(dataDir, 'documents');
+import { isEditableTextFormat, resolveProjectFileDiskPath } from './project-fs.mjs';
 
 function extractXmlText(xml) {
   const paragraphs = [];
@@ -32,10 +31,11 @@ function extractXmlText(xml) {
 
 export async function extractFileText(projectId, fileId) {
   const file = owned('document_file', fileId, projectId);
-  const filePath = path.join(blobDir, file.id);
-  if (!existsSync(filePath)) throw new Error('文件原件不存在。');
+  const filePath = resolveProjectFileDiskPath(file, projectId);
+  if (!filePath || !existsSync(filePath)) throw new Error('文件原件不存在。');
   const buf = readFileSync(filePath);
-  if (file.format === 'txt' || file.format === 'md') {
+  const fmt = String(file.format || '').toLowerCase();
+  if (fmt === 'txt' || fmt === 'md' || (isEditableTextFormat(fmt) && fmt !== 'html' && fmt !== 'htm')) {
     return { id: file.id, title: file.title, format: file.format, text: buf.toString('utf8').slice(0, 40000) };
   }
   if (file.format === 'docx') {
@@ -84,7 +84,13 @@ export async function extractFileText(projectId, fileId) {
       .slice(0, 30000);
     return { id: file.id, title: file.title, format: file.format, size: file.size, text: plain, htmlSource: html };
   }
-  return { id: file.id, title: file.title, format: file.format, size: file.size, note: '旧版二进制 Office 文档，请下载或转为 DOCX/PPTX 后提取全文。' };
+  return {
+    id: file.id,
+    title: file.title,
+    format: file.format,
+    size: file.size,
+    note: `该文件（.${file.format || 'bin'}）已按显式目录保存在项目文件夹中，暂不支持在站内直接解析文本正文。`
+  };
 }
 
 export function projectPolicy(projectId) {

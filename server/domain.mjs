@@ -9,6 +9,7 @@ import { normalizeProvider, isProviderConfigured, cleanBaseUrl, providerProfileK
 import { upgradeLegacyMarkdownDoc } from './markdown.mjs';
 import { cleanDoi, computeCiteKey, computeShortCite, isValidPaperTitle } from './zotero.mjs';
 import { enforceDeliveryFreshness } from './freshness.mjs';
+import { resolveAnalysisArtifactPath } from './project-fs.mjs';
 
 function sanitizeClaims(claims) {
   if (!Array.isArray(claims)) return [];
@@ -483,7 +484,7 @@ export async function exportDocx(id, options = {}) {
     const { rows, includeFigure } = analysisSummaryForExport(a);
     const cols = Object.keys(rows[0] || {});
     if (cols.length) children.push(new Table({ rows: [new TableRow({ children: cols.map(c => new TableCell({ children: [new Paragraph(c)] })) }), ...rows.map(r => new TableRow({ children: cols.map(c => new TableCell({ children: [new Paragraph(String(r[c] ?? ''))] })) }))] }));
-    const image = path.join(dataDir, 'analyses', a.runId || analysisId, 'figure.png');
+    const image = resolveAnalysisArtifactPath(a, 'figure.png', projId);
     if (includeFigure && existsSync(image)) children.push(new Paragraph({ children: [new ImageRun({ data: readFileSync(image), type: 'png', transformation: { width: 600, height: 360 } })] }));
     const linkSnap = d.analysisLinks?.[analysisId];
     const outOfSync = a.stale || (linkSnap && linkSnap.runId !== (a.runId || a.id));

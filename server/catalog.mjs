@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { dataDir, get, list, put, remove, changeChatSession, chatSession } from './store.mjs';
 import { createDataTable } from './baserow.mjs';
@@ -10,7 +10,17 @@ import {
   createProjectRecord, emptyFilter, renameProject, setProjectDeleted, describeFilter
 } from './projects.mjs';
 import { computeCiteKey, computeShortCite } from './zotero.mjs';
-import { commitAssetVersion } from './vcs.mjs';
+import { activeTableEditTimes, commitAssetVersion } from './vcs.mjs';
+import {
+  getRecordedRelPath,
+  isPreviewableFileFormat,
+  projectAreaRelPath,
+  resolveProjectFileDiskPath,
+  syncAllProjectsExplicitFilesystem,
+  syncProjectExplicitFilesystem,
+  validateAndResolveProjectDir,
+  writeProjectFileBlob
+} from './project-fs.mjs';
 
 const names = { data: '数据库', literature: '文献库', analysis: '统计分析', document: '文稿', browser: '浏览器', tools: '工具库' };
 const kinds = {
@@ -27,6 +37,7 @@ const nameOf = input => { const text = String(input ?? '').trim().slice(0, 120);
 const active = kind => list(kind).filter(x => !x.deletedAt);
 
 export function catalogState() {
+  syncAllProjectsExplicitFilesystem({ scanDisk: true });
   const projects = active('project').sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
   for (const p of projects) {
     if (!get('tool_asset', p.id + ':tool:compiler')
@@ -37,6 +48,7 @@ export function catalogState() {
       ensureProjectRoots(p);
     }
   }
+  const tableEdits = activeTableEditTimes();
   const view = {};
   for (const area of areas) {
     view[area] = projects.map(p => {
@@ -56,11 +68,21 @@ export function catalogState() {
             Boolean(get('source', item.sourceId)?.parentId)
           );
           const paperCite = paper ? (paper.shortCite || computeShortCite(paper)) : undefined;
+          const rowEdit = kind === 'table' ? tableEdits.get(item.id) : undefined;
+          const itemRelPath = kind === 'analysis'
+            ? getRecordedRelPath('analysis', item.id)
+            : kind === 'document'
+              ? getRecordedRelPath('document', item.id)
+              : kind === 'file'
+                ? getRecordedRelPath('document_file', item.id)
+                : null;
           items.push({
             id: item.id,
             assetId: paper?.id || item.id,
             name: paper ? paperCite : item[label],
             fullTitle: paper?.title,
+            updated: rowEdit && rowEdit > item.updated ? rowEdit : paper?.updated || item.updated || item.createdAt,
+            created: paper?.createdAt || item.createdAt || item.lineageMeta?.precipitatedAt,
             kind,
             area,
             projectId: p.id,
@@ -68,8 +90,10 @@ export function catalogState() {
             sourceId: item.sourceId,
             builtin: isBuiltin,
             toolKey: item.toolKey,
+            ...(itemRelPath ? { relPath: itemRelPath } : {}),
+            ...(kind === 'file' ? { previewable: isPreviewableFileFormat(item.format) } : {}),
             tag: kind === 'file'
-              ? item.format?.toUpperCase()
+              ? (item.format || 'BIN').toUpperCase()
               : kind === 'document'
                 ? '原生'
                 : kind === 'paper'
@@ -86,7 +110,17 @@ export function catalogState() {
           });
         }
       }
-      return { id: p.id, name: p.name, root, folders: folders.filter(f => !f.isRoot), items };
+      const rootRelPath = (area === 'analysis' || area === 'document') ? projectAreaRelPath(p.id, area, null) : null;
+      return {
+        id: p.id,
+        name: p.name,
+        root: rootRelPath ? { ...root, relPath: rootRelPath } : root,
+        folders: folders.filter(f => !f.isRoot).map(f => {
+          const fRel = (area === 'analysis' || area === 'document') ? getRecordedRelPath(`folder:${area}`, f.id) : null;
+          return fRel ? { ...f, relPath: fRel } : f;
+        }),
+        items
+      };
     });
   }
   return {
@@ -243,6 +277,7 @@ async function duplicateProjectAsset({
       runId: newRunId,
       deletedAt: null
     }, { actor, summary: `创建统计分析副本：${copyName}`, projectId: targetProjectId });
+    syncProjectExplicitFilesystem(targetProjectId, { scanDisk: false });
     return { ...created, kind: 'analysis', assetId: created.id, area: 'analysis', projectId: targetProjectId, folderId: destFolder };
   }
 
@@ -303,12 +338,7 @@ async function duplicateProjectAsset({
       ? folderSlot(targetProjectId, 'document', folderId)
       : (targetProjectId === projectId ? folderSlot(projectId, 'document', record.folderId) : null);
     const newId = randomUUID();
-    const blobDir = path.join(dataDir, 'documents');
-    const oldBlob = path.join(blobDir, record.id);
-    if (existsSync(oldBlob)) {
-      mkdirSync(blobDir, { recursive: true });
-      cpSync(oldBlob, path.join(blobDir, newId));
-    }
+    const oldBlob = resolveProjectFileDiskPath(record, projectId);
     const { id: _ignoreId, version: _ignoreVer, deletedAt: _ignoreDel, ...rest } = structuredClone(record);
     const mappedSourceDocId = rest.sourceDocumentId
       ? (docMap?.get(rest.sourceDocumentId) ?? (targetProjectId === projectId ? rest.sourceDocumentId : undefined))
@@ -318,9 +348,13 @@ async function duplicateProjectAsset({
       projectId: targetProjectId,
       folderId: destFolder,
       title: copyTitle,
+      diskDiscovered: undefined,
       ...(mappedSourceDocId ? { sourceDocumentId: mappedSourceDocId } : { sourceDocumentId: undefined }),
       deletedAt: null
     }, { actor, summary: `创建文件副本：${copyTitle}`, projectId: targetProjectId });
+    if (oldBlob && existsSync(oldBlob)) {
+      writeProjectFileBlob(targetProjectId, created, readFileSync(oldBlob));
+    }
     return { ...created, name: created.title, kind: 'file', assetId: created.id, area: 'document', projectId: targetProjectId, folderId: destFolder };
   }
 
@@ -366,7 +400,7 @@ async function duplicateProjectAsset({
 
 async function duplicateFolderTree(projectId, folderId, { name, actor = 'human' } = {}) {
   const rootFolder = ensureOrigin('asset_folder', folderId, projectId);
-  if (rootFolder.isRoot) throw Error('项目根目录请使用「创建课题副本」进行整体复制。');
+  if (rootFolder.isRoot) throw Error('项目根目录请使用「创建项目副本」进行整体复制。');
   const allFolders = projectAssets('asset_folder', projectId).filter(f => f.area === rootFolder.area && !f.isRoot);
   const siblingNames = allFolders.filter(f => (f.parentId || null) === (rootFolder.parentId || null)).map(f => f.name);
   const copyRootName = name ? nameOf(name) : nextCopyName(rootFolder.name, siblingNames);
@@ -411,12 +445,23 @@ async function duplicateProject(sourceProjectId, { name, actor = 'human' } = {})
   const orderedProjects = active('project').sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.id.localeCompare(b.id));
   const copyName = name ? nameOf(name) : nextCopyName(srcProj.name, orderedProjects.map(p => p.name));
   const newProjectId = randomUUID();
+  let dupProjectDir = undefined;
+  if (srcProj.projectDir && path.isAbsolute(srcProj.projectDir)) {
+    try {
+      dupProjectDir = validateAndResolveProjectDir(path.dirname(srcProj.projectDir), {
+        projectName: copyName,
+        appendProjectName: true,
+        autoDisambiguate: true
+      });
+    } catch { /* fall back to default internal projects root if parent dir is unavailable */ }
+  }
   const newProj = createProjectRecord(newProjectId, {
     name: copyName,
     description: srcProj.description || '',
     filter: structuredClone(srcProj.filter || emptyFilter),
     browserUrl: srcProj.browserUrl || '',
-    documentId: null
+    documentId: null,
+    ...(dupProjectDir ? { projectDir: dupProjectDir } : {})
   });
 
   // Position right after the source project in sidebar order
@@ -426,14 +471,14 @@ async function duplicateProject(sourceProjectId, { name, actor = 'human' } = {})
     nextOrder.splice(srcIndex + 1, 0, get('project', newProjectId));
     for (let rank = 0; rank < nextOrder.length; rank++) {
       if (nextOrder[rank] && nextOrder[rank].rank !== rank) {
-        put('project', nextOrder[rank].id, { ...nextOrder[rank], rank }, { actor, summary: '同步课题副本排序', projectId: nextOrder[rank].id });
+        put('project', nextOrder[rank].id, { ...nextOrder[rank], rank }, { actor, summary: '同步项目副本排序', projectId: nextOrder[rank].id });
       }
     }
   }
 
   const oldPolicy = get('project_policy', sourceProjectId);
   if (oldPolicy) {
-    put('project_policy', newProjectId, { ...structuredClone(oldPolicy), projectId: newProjectId }, { actor, summary: '复制课题协同策略', projectId: newProjectId });
+    put('project_policy', newProjectId, { ...structuredClone(oldPolicy), projectId: newProjectId }, { actor, summary: '复制项目协同策略', projectId: newProjectId });
   }
 
   // 1. Clone non-root folders across all 6 libraries topologically
@@ -517,7 +562,7 @@ async function duplicateProject(sourceProjectId, { name, actor = 'human' } = {})
   }
   if (srcProj.documentId && docMap.has(srcProj.documentId)) {
     const latestProj = get('project', newProjectId);
-    put('project', newProjectId, { ...latestProj, documentId: docMap.get(srcProj.documentId) }, { actor, summary: '绑定课题主文稿副本', projectId: newProjectId });
+    put('project', newProjectId, { ...latestProj, documentId: docMap.get(srcProj.documentId) }, { actor, summary: '绑定项目主文稿副本', projectId: newProjectId });
   }
 
   // 6. Clone multi-format files, bookmarks, and external tools
@@ -565,7 +610,7 @@ export function catalogAction(input, { actor = 'human', currentProject } = {}) {
   if (currentProject && ((projectId && projectId !== currentProject) || (targetProjectId && targetProjectId !== currentProject))) throw Error('请先在目标项目中打开会话。');
   if (['rename', 'move', 'archive', 'visibility', 'protection', 'link', 'reorder', 'promote', 'duplicate'].includes(action) && !id) throw Error('缺少资产 ID。');
   if (kind === 'project') {
-    if (currentProject) throw Error('项目重命名、复制或删除请由用户在项目栏确认操作。');
+    if (currentProject) throw Error('项目重命名、复制或归档请由用户在项目栏确认操作。');
     if (action === 'rename') return renameProject(id, input.name);
     if (action === 'duplicate') return duplicateProject(id, { name: input.name, actor });
     if (action === 'archive') return setProjectDeleted(id, true);

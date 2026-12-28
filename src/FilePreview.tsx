@@ -1,12 +1,16 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BookmarkPlus, ChartNoAxesCombined, ChevronLeft, ChevronRight, Clock, Code2, Check, Copy, Download,
-  ExternalLink, Eye, FileText, Globe, Layers, LoaderCircle, Palette, Presentation, Save, Sparkles, Table2, TerminalSquare
+  ExternalLink, Eye, File, FileArchive, FileSpreadsheet, FileText, FolderOpen, Globe, Layers, LoaderCircle, Palette, Presentation, Save, Sparkles, Table2
 } from 'lucide-react';
 import type { Manuscript, ProjectFile } from './types';
 import { api, tr, downloadFile, getUiToken, withSandboxedHtmlCsp } from './api';
 import { formatTimeTooltip, formatUpdatedLabel, useI18n } from './i18n';
+import { useDesktopDraft } from './DesktopControls';
 import MarkdownView from './MarkdownView';
+import DocxRichPreview from './DocxRichPreview';
+import { installPptxLayoutFixer, repairPptxArchiveForPreview } from './pptx-layout-fixer';
+import { CodeStudioBody, useCodeWordWrap, WordWrapToggleButton } from './CodeStudioBody';
 import { useStaleDelivery, type StaleOverride } from './StaleDeliveryDialog';
 import { InlineEditableTitle } from './Interactions';
 
@@ -19,7 +23,7 @@ type Page = {
   paragraphs: string[];
   images: string[];
 };
-type Content = { pages: Page[]; text?: string; rawBuffer?: ArrayBuffer };
+type Content = { pages: Page[]; text?: string; rawBuffer?: ArrayBuffer; pptxAspectRatio?: number };
 
 function formatFileSize(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
@@ -103,10 +107,19 @@ async function readPage(archive: ZipArchive, name: string, objectUrls: Set<strin
   return { paragraphs: parseParagraphs(doc), images };
 }
 
+const EDITABLE_TEXT_FORMATS = new Set([
+  'html', 'htm', 'txt', 'md', 'markdown', 'json', 'csv', 'tsv',
+  'r', 'rmd', 'qmd', 'py', 'sql', 'yml', 'yaml', 'xml', 'bib', 'ris',
+  'tex', 'log', 'sh', 'ps1', 'ini', 'toml', 'cfg', 'conf', 'js', 'ts', 'css'
+]);
+const IMAGE_FORMATS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']);
+const OFFICE_XML_FORMATS = new Set(['docx', 'pptx']);
+
 async function loadContent(url: string, format: string, signal: AbortSignal, objectUrls: Set<string>, cacheVersion = '0'): Promise<Content> {
+  const fmt = format.toLowerCase();
   const sep = url.includes('?') ? '&' : '?';
   const vParam = encodeURIComponent(cacheVersion);
-  const fetchUrl = ['html', 'htm', 'txt', 'md'].includes(format)
+  const fetchUrl = EDITABLE_TEXT_FORMATS.has(fmt)
     ? `${url}?raw=1&_v=${vParam}`
     : `${url}${sep}_v=${vParam}`;
   const uiToken = getUiToken();
@@ -114,14 +127,14 @@ async function loadContent(url: string, format: string, signal: AbortSignal, obj
   const response = await fetch(fetchUrl, { signal, cache: 'no-store', headers });
   if (!response.ok) throw new Error(tr('无法读取文件。', 'Could not read the file.'));
   const rawBuffer = await response.arrayBuffer();
-  if (['txt', 'md', 'html', 'htm'].includes(format)) {
+  if (EDITABLE_TEXT_FORMATS.has(fmt)) {
     return { pages: [], text: new TextDecoder('utf-8').decode(rawBuffer) };
   }
   const Zip = (await import('jszip')).default;
   const archive = await Zip.loadAsync(rawBuffer.slice(0));
-  if (format === 'docx') {
+  if (fmt === 'docx') {
     const word = archive.file('word/document.xml'); if (!word) throw new Error(tr('文件不是有效的 Word 文档。', 'Not a valid Word document.'));
-    return { pages: [await readPage(archive, 'word/document.xml', objectUrls, signal, false)] };
+    return { pages: [], rawBuffer };
   }
   const names = Object.keys(archive.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   if (!names.length) throw new Error(tr('文件没有可预览的幻灯片。', 'The file has no previewable slides.'));
@@ -130,23 +143,10 @@ async function loadContent(url: string, format: string, signal: AbortSignal, obj
     if (signal.aborted) break;
     pages.push(await readPage(archive, names[idx], objectUrls, signal, true));
   }
-  // Repair historical PptxGenJS 4.0.x archives whose [Content_Types].xml lists phantom slideMaster2..N.xml entries
-  let previewBuffer = rawBuffer;
-  const ctEntry = archive.file('[Content_Types].xml');
-  if (ctEntry) {
-    const ctXml = await ctEntry.async('string');
-    let stripped = false;
-    const cleanedXml = ctXml.replace(/<Override\b[^>]*PartName="\/([^"]+)"[^>]*\/>/g, (tag, partName: string) => {
-      if (archive.file(partName)) return tag;
-      stripped = true;
-      return '';
-    });
-    if (stripped) {
-      archive.file('[Content_Types].xml', cleanedXml);
-      previewBuffer = await archive.generateAsync({ type: 'arraybuffer' });
-    }
-  }
-  return { pages, rawBuffer: previewBuffer };
+  // Repair phantom [Content_Types].xml entries & ensure <p:defaultTextStyle> exists for external PPTX decks
+  const { mutated, aspectRatio } = await repairPptxArchiveForPreview(archive);
+  const previewBuffer = mutated ? await archive.generateAsync({ type: 'arraybuffer' }) : rawBuffer;
+  return { pages, rawBuffer: previewBuffer, pptxAspectRatio: aspectRatio };
 }
 
 function PptxNativeStage({
@@ -154,15 +154,17 @@ function PptxNativeStage({
   page,
   pages,
   mode,
+  aspectRatio = 16 / 9,
   stageRef
 }: {
   buffer: ArrayBuffer;
   page: number;
   pages: Page[];
   mode: 'single' | 'scroll';
+  aspectRatio?: number;
   stageRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const previewerRef = useRef<{
     renderSingleSlide: (idx: number) => void;
@@ -178,18 +180,19 @@ function PptxNativeStage({
     const container = stageRef.current;
     if (!container) return;
     let raf = 0;
+    const safeRatio = aspectRatio > 0.4 && aspectRatio < 4 ? aspectRatio : 16 / 9;
     const measure = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const rect = container.getBoundingClientRect();
         if (rect.width <= 120) return;
-        const padX = 48;
-        const padY = 44;
+        const padX = 40;
+        const padY = 40;
         const availW = Math.max(320, rect.width - padX);
         const availH = Math.max(240, rect.height - padY);
         const fittedW = mode === 'single'
-          ? Math.floor(Math.min(availW, availH * (16 / 9), 1060))
-          : Math.floor(Math.min(availW, 960));
+          ? Math.floor(Math.min(availW, availH * safeRatio, 1520))
+          : Math.floor(Math.min(availW, 1240));
         setStageWidth(prev => (Math.abs(prev - fittedW) >= 12 ? fittedW : prev));
       });
     };
@@ -200,7 +203,7 @@ function PptxNativeStage({
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [stageRef, mode]);
+  }, [stageRef, mode, aspectRatio]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -228,6 +231,7 @@ function PptxNativeStage({
         instance.destroy();
         throw new Error('No native renderable slides');
       }
+      installPptxLayoutFixer(instance);
       if (instance.wrapper) {
         instance.wrapper.style.background = 'transparent';
         instance.wrapper.style.overflow = 'visible';
@@ -336,6 +340,7 @@ export default function FilePreview({
   file,
   url,
   scope,
+  preview,
   onOpenInBrowser,
   onBookmarkInBrowser,
   onOpenInCompiler,
@@ -347,6 +352,7 @@ export default function FilePreview({
   file: ProjectFile;
   url: string;
   scope?: string;
+  preview?: { source: ReactNode; close: ReactNode };
   onOpenInBrowser?: (renderUrl: string, title: string) => void;
   onBookmarkInBrowser?: (renderUrl: string, title: string) => Promise<void>;
   onOpenInCompiler?: (fileId: string) => void;
@@ -360,6 +366,7 @@ export default function FilePreview({
   const [draftCode, setDraftCode] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  useDesktopDraft(dirty || saving);
   const [converting, setConverting] = useState(false);
   const [restyling, setRestyling] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -367,6 +374,8 @@ export default function FilePreview({
   const [htmlTab, setHtmlTab] = useState<'code' | 'split'>('code');
   const [mdMode, setMdMode] = useState<'visual' | 'editor' | 'split'>('visual');
   const [pptxViewMode, setPptxViewMode] = useState<'single' | 'scroll'>('single');
+  const [docxLayoutMode, setDocxLayoutMode] = useState<'paper' | 'wide'>('paper');
+  const [wordWrap, toggleWordWrap] = useCodeWordWrap('clinsaber-code-word-wrap', true);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
   const [lastSavedAt, setLastSavedAt] = useState(file.updated || file.createdAt || '');
@@ -374,12 +383,17 @@ export default function FilePreview({
 
   const stale = useStaleDelivery(msg => onError?.(msg));
   const [downloading, setDownloading] = useState(false);
-  const legacy = ['doc', 'ppt'].includes(file.format);
-  const isHtml = ['html', 'htm'].includes(file.format);
-  const isMarkdown = file.format === 'md';
-  const isPptx = file.format === 'pptx';
+  const [openingExternal, setOpeningExternal] = useState(false);
+  const fmt = String(file.format || 'bin').toLowerCase();
+  const isPdf = fmt === 'pdf';
+  const isHtml = ['html', 'htm'].includes(fmt);
+  const isMarkdown = fmt === 'md' || fmt === 'markdown';
+  const isPptx = fmt === 'pptx';
+  const isDocx = fmt === 'docx';
+  const isImage = IMAGE_FORMATS.has(fmt);
+  const isEditableText = EDITABLE_TEXT_FORMATS.has(fmt);
+  const isSupportedPreview = isPdf || isImage || isEditableText || OFFICE_XML_FORMATS.has(fmt);
   const canRestyleDeck = isPptx && Boolean(scope && (file.canRestylePptx || file.sourceDocumentId || file.deckTheme));
-  const isEditableText = ['html', 'htm', 'txt', 'md'].includes(file.format);
   const showSourceEditor = isEditableText && (!isMarkdown || mdMode !== 'visual');
   const renderUrl = `${location.origin}${url}/render`;
 
@@ -394,12 +408,16 @@ export default function FilePreview({
   }, [file.updated, file.createdAt]);
 
   useEffect(() => {
-    if (legacy || file.format === 'pdf') return;
+    if (!isSupportedPreview || isPdf || isImage) {
+      setContent(null);
+      setError('');
+      return;
+    }
     const controller = new AbortController(), objectUrls = new Set<string>();
     setDirty(false);
     setError('');
     const cacheVersion = `${reloadNonce}:${file.updated || ''}:${file.size || 0}`;
-    void loadContent(url, file.format, controller.signal, objectUrls, cacheVersion)
+    void loadContent(url, fmt, controller.signal, objectUrls, cacheVersion)
       .then(c => {
         if (!controller.signal.aborted) {
           setContent(c);
@@ -408,7 +426,7 @@ export default function FilePreview({
       })
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => { controller.abort(); for (const image of objectUrls) URL.revokeObjectURL(image); };
-  }, [url, file.format, legacy, reloadNonce, file.size, file.updated]);
+  }, [url, fmt, isSupportedPreview, isPdf, isImage, reloadNonce, file.size, file.updated]);
 
   useEffect(() => {
     if (!isPptx || !content?.pages.length || pptxViewMode !== 'single') return;
@@ -479,33 +497,67 @@ export default function FilePreview({
     }
   }
 
+  function revealContainingFolder() {
+    if (!scope) return;
+    void api(`${scope}/files/${encodeURIComponent(file.id)}/reveal`, 'POST', {}).catch(err => {
+      onError?.((err as Error).message || t('无法打开所在文件夹。', 'Could not open containing folder.'));
+    });
+  }
+
+  async function openWithDefaultApp() {
+    if (!scope || openingExternal) return;
+    setOpeningExternal(true);
+    try {
+      await api(`${scope}/files/${encodeURIComponent(file.id)}/open`, 'POST', {});
+    } catch (err) {
+      onError?.((err as Error).message || t('无法调用默认程序打开该文件。', 'Could not open file with default application.'));
+    } finally {
+      setOpeningExternal(false);
+    }
+  }
+
   const lineCount = draftCode ? draftCode.split('\n').length : 1;
   const sizeLabel = formatFileSize(file.size);
   const fileUpdatedText = formatUpdatedLabel(lastSavedAt, lang);
   const fileTimeTooltip = formatTimeTooltip({ updated: lastSavedAt, created: file.createdAt }, lang);
+  const UnopenableIcon = ['xlsx', 'xls'].includes(fmt)
+    ? FileSpreadsheet
+    : ['zip', '7z', 'rar', 'tar', 'gz'].includes(fmt)
+      ? FileArchive
+      : File;
 
   return (
     <div className="file-preview">
       <div className="asset-head">
         <div>
           <div className="asset-meta">
+            {preview?.source}
             <span>
-              {file.format.toUpperCase()}
+              {fmt.toUpperCase()}
               {sizeLabel ? ` · ${sizeLabel}` : ''}
-              {isMarkdown
-                ? (mdMode === 'visual'
-                  ? t(' · 可视化排版视图', ' · Rendered Visual View')
-                  : t(' · Markdown 源码编辑器', ' · Markdown Source Editor'))
-                : isHtml
-                  ? t(' · 源码编辑器（支持浏览器库与外置浏览器渲染）', ' · Source Editor (Browser Library & External Preview)')
-                  : isPptx
-                    ? t(` · 1:1 画布只读预览（AI 可编辑）${content?.pages.length ? ` · 共 ${content.pages.length} 页` : ''}`, ` · 1:1 Read-Only Slide Preview (AI-Editable)${content?.pages.length ? ` · ${content.pages.length} slides` : ''}`)
-                    : file.format === 'docx'
-                      ? t(' · Word 原件只读预览（AI 可编辑 · 可转为原生研究文稿）', ' · Read-Only Word Preview (AI-Editable · Convertible to Native Manuscript)')
-                      : isEditableText
-                        ? t(' · 文本编辑器', ' · Text Editor')
-                        : ''}
+              {preview ? null : !isSupportedPreview
+                ? t(' · 暂不支持站内直接打开（已按项目目录显示）', ' · Not directly previewable in-station (indexed in project folder)')
+                : isImage
+                  ? t(' · 图像原件预览', ' · Image Preview')
+                  : isMarkdown
+                    ? (mdMode === 'visual'
+                      ? t(' · 可视化排版视图', ' · Rendered Visual View')
+                      : t(' · Markdown 源码编辑器', ' · Markdown Source Editor'))
+                    : isHtml
+                      ? t(' · 源码编辑器（支持浏览器库与外置浏览器渲染）', ' · Source Editor (Browser Library & External Preview)')
+                      : isPptx
+                        ? t(` · 1:1 画布只读预览（AI 可编辑）${content?.pages.length ? ` · 共 ${content.pages.length} 页` : ''}`, ` · 1:1 Read-Only Slide Preview (AI-Editable)${content?.pages.length ? ` · ${content.pages.length} slides` : ''}`)
+                        : fmt === 'docx'
+                          ? t(' · Word 原件只读预览（AI 可编辑 · 可转为原生研究文稿）', ' · Read-Only Word Preview (AI-Editable · Convertible to Native Manuscript)')
+                          : isEditableText
+                            ? t(' · 文本 / 代码源码编辑器', ' · Text / Source Editor')
+                            : ''}
             </span>
+            {file.relPath && (
+              <code className="explicit-path-pill" title={t('项目显式存储路径', 'Explicit project storage path')}>
+                {file.relPath}
+              </code>
+            )}
             {fileUpdatedText && (
               <time className="meta-timestamp" dateTime={lastSavedAt} title={fileTimeTooltip || undefined}>
                 <Clock size={11} />
@@ -515,12 +567,22 @@ export default function FilePreview({
           </div>
           <InlineEditableTitle
             value={file.title}
-            hint={t('慢速双击可重命名', 'Slow double-click to rename')}
+            hint={onRename ? t('慢速双击可重命名', 'Slow double-click to rename') : undefined}
             preserveExtension={true}
             onRename={onRename}
           />
         </div>
         <div className="asset-actions">
+          {isDocx && content?.rawBuffer && (
+            <div className="browser-mode-switch" role="tablist" aria-label={t('Word 排版视图模式', 'Word layout mode')}>
+              <button type="button" className={docxLayoutMode === 'paper' ? 'active' : ''} onClick={() => setDocxLayoutMode('paper')}>
+                <FileText size={13} />{t('纸张排版', 'Paper')}
+              </button>
+              <button type="button" className={docxLayoutMode === 'wide' ? 'active' : ''} onClick={() => setDocxLayoutMode('wide')}>
+                <Layers size={13} />{t('宽屏阅读', 'Wide')}
+              </button>
+            </div>
+          )}
           {isPptx && content && content.pages.length > 0 && (
             <>
               <div className="browser-mode-switch" role="tablist" aria-label={t('幻灯片视图模式', 'Slide view mode')}>
@@ -559,18 +621,11 @@ export default function FilePreview({
               )}
             </>
           )}
-          {isMarkdown && (
+          {isMarkdown && !preview && (
             mdMode === 'visual' ? (
-              <>
-                <button type="button" className="button" onClick={() => setMdMode('editor')}>
-                  <Code2 size={14} />{t('用编辑器打开', 'Open in Editor')}
-                </button>
-                {onOpenInCompiler && (
-                  <button type="button" className="button" onClick={() => onOpenInCompiler(file.id)}>
-                    <TerminalSquare size={14} />{t('在工具库编译器打开', 'Open in Compiler IDE')}
-                  </button>
-                )}
-              </>
+              <button type="button" className="button" onClick={() => setMdMode('editor')}>
+                <Code2 size={14} />{t('用编辑器打开', 'Open in Editor')}
+              </button>
             ) : (
               <div className="browser-mode-switch" role="tablist" aria-label={t('Markdown 视图模式', 'Markdown view mode')}>
                 <button type="button" className={(mdMode as string) === 'visual' ? 'active' : ''} onClick={() => setMdMode('visual')}>
@@ -585,7 +640,7 @@ export default function FilePreview({
               </div>
             )
           )}
-          {isHtml && (
+          {isHtml && !preview && (
             <>
               <div className="browser-mode-switch">
                 <button type="button" className={htmlTab === 'code' ? 'active' : ''} onClick={() => setHtmlTab('code')}>
@@ -595,11 +650,6 @@ export default function FilePreview({
                   <Eye size={13} />{t('源码+分屏预览', 'Split Preview')}
                 </button>
               </div>
-              {onOpenInCompiler && (
-                <button type="button" className="button" onClick={() => onOpenInCompiler(file.id)}>
-                  <TerminalSquare size={14} />{t('编译器台', 'Compiler IDE')}
-                </button>
-              )}
               {onOpenInBrowser && (
                 <button type="button" className="button primary" onClick={() => onOpenInBrowser(renderUrl, file.title)}>
                   <Globe size={14} />{t('浏览器库浏览', 'Open in Browser')}
@@ -615,7 +665,7 @@ export default function FilePreview({
               </a>
             </>
           )}
-          {isEditableText && scope && (
+          {isEditableText && (scope || preview) && (
             <>
               <button
                 type="button"
@@ -628,7 +678,7 @@ export default function FilePreview({
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? t('已复制', 'Copied') : t('复制', 'Copy')}
               </button>
-              {showSourceEditor && (
+              {showSourceEditor && !preview && (
                 <button type="button" className="button primary" disabled={!dirty || saving} onClick={() => void saveSourceText()}>
                   {saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}
                   {saving ? t('保存中…', 'Saving…') : dirty ? t('保存', 'Save') : t('已保存', 'Saved')}
@@ -648,6 +698,28 @@ export default function FilePreview({
               {converting ? t('转化中…', 'Converting…') : t('转为原生研究文稿', 'Convert to Native Manuscript')}
             </button>
           )}
+          {scope && (
+            <>
+              <button
+                type="button"
+                className="button"
+                disabled={openingExternal}
+                title={t('调用本机默认关联程序直接打开该文件', 'Open this file directly with your default local application')}
+                onClick={() => void openWithDefaultApp()}
+              >
+                {openingExternal ? <LoaderCircle size={14} className="spin" /> : <ExternalLink size={14} />}
+                {openingExternal ? t('正在打开…', 'Opening…') : t('默认程序打开', 'Open in App')}
+              </button>
+              <button
+                type="button"
+                className="button"
+                title={t('在系统资源管理器中定位该文件的显式项目目录位置', 'Reveal this file in the explicit project folder')}
+                onClick={revealContainingFolder}
+              >
+                <FolderOpen size={14} />{t('所在文件夹', 'Show in Folder')}
+              </button>
+            </>
+          )}
           {scope ? (
             <button type="button" className="button" disabled={downloading} onClick={startDownload}>
               {downloading ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}{t('下载', 'Download')}
@@ -655,16 +727,72 @@ export default function FilePreview({
           ) : (
             <a className="button" href={url + '?download=1'}><Download size={14} />{t('下载', 'Download')}</a>
           )}
+          {preview?.close}
         </div>
       </div>
 
       {/* PDF: deliberately no `sandbox` attribute. Chromium/Firefox refuse to run their built-in PDF viewer inside a sandboxed
           frame (MDN "Embedding PDFs"), so sandbox="allow-same-origin" would only break the preview. The file is served with
           Content-Type: application/pdf + X-Content-Type-Options: nosniff, and the native viewer sandboxes its own content. */}
-      {file.format === 'pdf' ? (
+      {isPdf ? (
         <iframe title={file.title + t(' PDF 预览', ' PDF Preview')} src={url} className="pdf-preview" referrerPolicy="no-referrer" />
-      ) : legacy ? (
-        <div className="asset-empty"><FileText size={24} /><p>{t('旧版二进制 Office 格式，请下载后查看或另存为 DOCX/PPTX。', 'Legacy Office binary format. Download to view or save as DOCX/PPTX.')}</p></div>
+      ) : isImage ? (
+        <div className="image-file-stage">
+          <img
+            src={`${url}?_v=${encodeURIComponent(`${reloadNonce}:${file.updated || ''}:${file.size || 0}`)}`}
+            alt={file.title}
+          />
+        </div>
+      ) : !isSupportedPreview ? (
+        <div className="unopenable-stage-center">
+          <div className="unopenable-file-card" role="status">
+            <div className="unopenable-file-icon">
+              <UnopenableIcon size={28} />
+            </div>
+            <div className="unopenable-file-body">
+              <div className="unopenable-file-badges">
+                <span className="unopenable-ext-badge">.{fmt.toUpperCase()}</span>
+                {sizeLabel && <span>{sizeLabel}</span>}
+                {fileUpdatedText && <span>{fileUpdatedText}</span>}
+              </div>
+              <h3>{file.title}</h3>
+              {file.relPath && (
+                <div className="unopenable-path-row">
+                  <span>{t('显式存储路径：', 'Explicit Path: ')}</span>
+                  <code>{file.relPath}</code>
+                </div>
+              )}
+              <p>
+                {['doc', 'ppt'].includes(fmt)
+                  ? t('旧版二进制 Office 格式（.doc / .ppt）暂不支持在站内直接解析，已按项目文件夹原位索引。您可直接调用本机默认程序打开，或在资源管理器中定位（另存为 DOCX / PPTX 后即可在站内带格式预览）。', 'Legacy Office binary format (.doc / .ppt) cannot be rendered directly in-station, and is indexed in place. Open it directly with your default local app or reveal it in Explorer.')
+                  : ['xlsx', 'xls'].includes(fmt)
+                    ? t('Excel 电子表格原件已按项目文件夹结构完整保留显示。您可直接调用本机默认表格软件打开、在资源管理器中定位，或在「数据库」库中导入为活数据表。', 'Excel workbook preserved in place in the project folder. Open it directly with your default spreadsheet app, reveal it in Explorer, or import it into the Data Library.')
+                    : t('此文件格式暂不支持在站内画布直接预览，原件已按项目目录完整索引并保留在本地文件夹中。您可直接用本机默认程序打开查看，或在资源管理器中打开所在位置。', 'This file format cannot be rendered directly in-station, and is preserved in place in your project folder. Open it directly with your default local application or reveal it in Explorer.')}
+              </p>
+              {scope && (
+                <div className="unopenable-file-actions">
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={openingExternal}
+                    onClick={() => void openWithDefaultApp()}
+                  >
+                    {openingExternal ? <LoaderCircle size={15} className="spin" /> : <ExternalLink size={15} />}
+                    {openingExternal ? t('正在启动默认程序…', 'Opening…') : t('用默认程序打开', 'Open with Default App')}
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={revealContainingFolder}
+                  >
+                    <FolderOpen size={15} />
+                    {t('在资源管理器中打开', 'Show in Explorer')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       ) : error ? (
         <div className="asset-empty">{error}</div>
       ) : !content ? (
@@ -674,34 +802,36 @@ export default function FilePreview({
           {draftCode.trim() ? (
             <MarkdownView text={draftCode} />
           ) : (
-            <p className="quiet-hint">{t('当前 Markdown 文档为空，点击右上角「用编辑器打开」开始编写。', 'This Markdown document is empty. Click "Open in Editor" above to start writing.')}</p>
+            <p className="quiet-hint">{t('当前 Markdown 文档为空。', 'This Markdown document is empty.')}</p>
           )}
         </article>
+      ) : preview && isHtml ? (
+        <iframe title={file.title} className="pdf-preview" src={renderUrl} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+      ) : preview && isEditableText ? (
+        <pre className="preview-article">{draftCode}</pre>
       ) : showSourceEditor ? (
         <div className={'code-studio-stage ' + ((isHtml && htmlTab === 'split') || (isMarkdown && mdMode === 'split') ? 'split' : '')}>
           <div className="code-editor-pane">
             <div className="code-editor-bar">
               <span><Code2 size={13} /> {file.title} · {t(`共 ${lineCount} 行`, `${lineCount} lines`)} · UTF-8</span>
-              <small>{dirty ? t('● 未保存修改（Ctrl+S 保存）', '● Unsaved changes (Ctrl+S to save)') : t('✓ 源码与磁盘已同步', '✓ Synced with disk')}</small>
-            </div>
-            <div className="code-editor-body">
-              <div className="code-line-gutter" aria-hidden="true">
-                {Array.from({ length: Math.min(lineCount, 999) }, (_, i) => <span key={i}>{i + 1}</span>)}
+              <div className="ide-bar-actions">
+                <WordWrapToggleButton wrap={wordWrap} onToggle={toggleWordWrap} />
+                <small>{dirty ? t('● 未保存修改（Ctrl+S 保存）', '● Unsaved changes (Ctrl+S to save)') : t('✓ 源码与磁盘已同步', '✓ Synced with disk')}</small>
               </div>
-              <textarea
-                className="code-textarea"
-                aria-label={t(`${file.title} 源码编辑器`, `${file.title} source editor`)}
-                spellCheck={false}
-                value={draftCode}
-                onChange={e => { setDraftCode(e.target.value); setDirty(true); }}
-                onKeyDown={e => {
-                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                    e.preventDefault();
-                    if (dirty) void saveSourceText();
-                  }
-                }}
-              />
             </div>
+            <CodeStudioBody
+              value={draftCode}
+              wrap={wordWrap}
+              onToggleWrap={toggleWordWrap}
+              ariaLabel={t(`${file.title} 源码编辑器`, `${file.title} source editor`)}
+              onChange={next => { setDraftCode(next); setDirty(true); }}
+              onKeyDown={e => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                  e.preventDefault();
+                  if (dirty) void saveSourceText();
+                }
+              }}
+            />
           </div>
           {isHtml && htmlTab === 'split' && (
             <div className="code-live-preview">
@@ -766,11 +896,23 @@ export default function FilePreview({
                 page={page}
                 pages={content.pages}
                 mode={pptxViewMode}
+                aspectRatio={content.pptxAspectRatio}
                 stageRef={stageWrapRef}
               />
             </PreviewErrorBoundary>
           </div>
         </div>
+      ) : isDocx && content.rawBuffer ? (
+        <PreviewErrorBoundary
+          resetKey={`${file.id}:${reloadNonce}:${docxLayoutMode}`}
+          fallbackLabel={t('Word 排版渲染失败，可点击右上角下载本地查看。', 'Word formatted preview failed. Use Download above to open locally.')}
+        >
+          <DocxRichPreview
+            buffer={content.rawBuffer}
+            title={file.title}
+            layoutMode={docxLayoutMode}
+          />
+        </PreviewErrorBoundary>
       ) : (
         <article className="office-preview">
           {content.pages[page]?.paragraphs.map((p, i) => <p key={i}>{p}</p>)}

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import {
-  Blocks, BookOpen, ChartNoAxesCombined, Check, ChevronRight, Clock, Columns3, Copy, Database, Download, ExternalLink, FileSpreadsheet, FileText, Folder,
-  FolderPlus, FolderTree, GitBranch, Globe, Link2, ListFilter, LoaderCircle, Lock, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles,
+  Blocks, BookOpen, ChartNoAxesCombined, Check, ChevronRight, Clock, Columns3, Copy, CornerLeftUp, Database, Download, ExternalLink, File, FileArchive, FileCode2, FileSpreadsheet, FileText, Folder,
+  FolderOpen, FolderPlus, FolderTree, GitBranch, Globe, Image as ImageIcon, Link2, ListFilter, LoaderCircle, Lock, Maximize2, Minimize2, Plus, Presentation, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles,
   Table2, Trash2, Unlock, Upload
 } from 'lucide-react';
 import { api, apiRequest, downloadFile } from './api';
@@ -24,6 +24,7 @@ import {
   IgvGenomicsReaderBench
 } from './MultimodalReaderBenches';
 import Directory, { type DirectoryPick } from './Directory';
+import CrossProjectPreview from './CrossProjectPreview';
 import { beginDrag, menuIcons, InlineEditableTitle, InlineRenameInput, type DragNode, type MenuOp } from './Interactions';
 import {
   catalogTagLabel,
@@ -54,7 +55,18 @@ const tabDefs = [
 
 type Pick = DirectoryPick;
 type Kind = Pick['kind'];
-type Item = { id: string; name: string; kind: Kind; folderId?: string | null; tag?: string; updated?: string; created?: string };
+type Item = {
+  id: string;
+  name: string;
+  kind: Kind;
+  folderId?: string | null;
+  tag?: string;
+  relPath?: string | null;
+  previewable?: boolean;
+  childCount?: number;
+  updated?: string;
+  created?: string;
+};
 type Props = {
   state: WorkspaceState;
   projects?: ProjectSummary[] | null;
@@ -68,6 +80,7 @@ type Props = {
   catalog: Catalog | null;
   menu: MenuOp;
   onProject: (id: string, item?: CatalogItem) => void;
+  onRelocateProject?: (projectId: string) => void;
   assetJump: CatalogItem | null;
   onAction: (request: { action: string; [key: string]: unknown }) => Promise<unknown>;
   onQuote: (node: DragNode) => void;
@@ -75,6 +88,17 @@ type Props = {
 
 function safeUrl(value: string) { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } }
 const icons = { table: Table2, source: Database, sources: Database, paper: BookOpen, papers: BookOpen, folder: Folder, analysis: ChartNoAxesCombined, document: FileText, file: FileText, bookmark: Globe, tool: Blocks, overview: Folder, all: Folder };
+function pickItemIcon(kind: Kind, tag?: string) {
+  if (kind !== 'file') return icons[kind];
+  const fmt = String(tag || '').toLowerCase();
+  if (fmt === 'pptx' || fmt === 'ppt') return Presentation;
+  if (['xlsx', 'xls', 'csv', 'tsv'].includes(fmt)) return FileSpreadsheet;
+  if (['zip', '7z', 'rar', 'tar', 'gz'].includes(fmt)) return FileArchive;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'tif', 'tiff'].includes(fmt)) return ImageIcon;
+  if (['html', 'htm', 'md', 'json', 'r', 'rmd', 'qmd', 'py', 'sql', 'yml', 'yaml', 'xml', 'bib', 'ris', 'tex', 'js', 'ts', 'css', 'sh', 'ps1'].includes(fmt)) return FileCode2;
+  if (['docx', 'doc', 'pdf', 'txt'].includes(fmt)) return FileText;
+  return File;
+}
 
 function TimeChip({ updated, created }: { updated?: string | null; created?: string | null }) {
   const { lang } = useI18n();
@@ -92,9 +116,9 @@ function TimeChip({ updated, created }: { updated?: string | null; created?: str
 }
 
 function Entry({
-  item, depth = 0, active, linked, projectId, area, onPick, onDuplicate, onRename, onQuote, menu
+  item, depth = 0, active, linked, projectId, area, onPick, onDuplicate, onRename, onReveal, onQuote, menu
 }: {
-  item: Pick & { name: string; tag?: string; updated?: string; created?: string };
+  item: Pick & { name: string; tag?: string; relPath?: string | null; previewable?: boolean; updated?: string; created?: string };
   depth?: number;
   active?: boolean;
   linked?: boolean;
@@ -103,12 +127,14 @@ function Entry({
   onPick: (p: Pick) => void;
   onDuplicate?: (item: Pick & { name: string }) => void;
   onRename?: (item: Pick & { name: string }, nextName: string) => Promise<unknown> | void;
+  onReveal?: (item: Pick) => void;
   onQuote?: (node: DragNode) => void;
   menu?: MenuOp;
 }) {
   const { lang, t } = useI18n();
   const [editing, setEditing] = useState(false);
-  const Icon = icons[item.kind];
+  const Icon = pickItemIcon(item.kind, item.tag);
+  const unopenable = item.kind === 'file' && item.previewable === false;
   const dragNode: DragNode | null = item.id ? {
     id: item.id,
     assetId: item.id,
@@ -118,11 +144,14 @@ function Entry({
     area,
     tag: item.tag
   } : null;
-  const canDuplicate = Boolean(onDuplicate && item.id && ['table', 'source', 'analysis', 'document', 'file', 'bookmark', 'tool'].includes(item.kind));
-  const canRename = Boolean(onRename && item.id && ['table', 'source', 'analysis', 'document', 'file', 'bookmark', 'tool'].includes(item.kind));
+  const canDuplicate = Boolean(onDuplicate && item.id && ['table', 'source', 'analysis', 'document', 'file', 'bookmark', 'tool', 'folder'].includes(item.kind));
+  const canRename = Boolean(onRename && item.id && ['table', 'source', 'analysis', 'document', 'file', 'bookmark', 'tool', 'folder'].includes(item.kind));
+  const canReveal = Boolean(onReveal && item.id && (['file', 'document', 'analysis'].includes(item.kind) || (item.kind === 'folder' && (area === 'document' || area === 'analysis'))));
   const timeText = formatCompactTime(item.updated || item.created, lang);
   const timeTip = formatTimeTooltip({ updated: item.updated, created: item.created }, lang);
   const tagText = item.tag ? catalogTagLabel(item.tag, t) : '';
+  const pathTip = item.relPath ? `${t('显式路径', 'Path')}: ${item.relPath}` : '';
+  const unopenableTip = unopenable ? t('当前格式暂不支持站内直接打开，已在目录中完整显示', 'Not previewable in-station · shown in folder directory') : '';
 
   if (canRename && editing) {
     return (
@@ -146,23 +175,25 @@ function Entry({
   return (
     <button
       draggable={false}
-      className={'directory-entry ' + (linked ? 'linked ' : '') + (active ? 'selected' : '')}
+      className={'directory-entry ' + (unopenable ? 'is-unopenable-entry ' : '') + (item.kind === 'folder' ? 'is-folder-entry ' : '') + (linked ? 'linked ' : '') + (active ? 'selected' : '')}
       aria-current={active ? 'true' : undefined}
       data-clinsaber-drag={dragNode ? '' : undefined}
       onPointerDown={dragNode ? e => beginDrag(e, dragNode) : undefined}
       onKeyDown={canRename ? e => { if (e.key === 'F2') { e.preventDefault(); e.stopPropagation(); setEditing(true); } } : undefined}
       onContextMenu={dragNode && menu && onQuote ? e => menu(e, [
-        { label: t('打开资产', 'Open Asset'), run: () => onPick({ kind: item.kind, id: item.id }) },
+        { label: item.kind === 'folder' ? t('进入文件夹', 'Open Folder') : t('打开资产', 'Open Asset'), run: () => onPick({ kind: item.kind, id: item.id }) },
+        ...(canReveal ? [{ label: t('打开所在文件夹', 'Open Containing Folder'), icon: <FolderOpen size={14} />, run: () => onReveal!(item) }] : []),
         ...(canRename ? [{ label: t('重命名', 'Rename'), icon: menuIcons.rename, run: () => setEditing(true) }] : []),
         ...(canDuplicate ? [{ label: t('创建副本', 'Duplicate'), icon: menuIcons.duplicate, run: () => onDuplicate!(item) }] : []),
         { label: t('引用到助手', 'Quote to Agent'), icon: menuIcons.quote, run: () => onQuote(dragNode) }
       ]) : undefined}
       onClick={() => onPick({ kind: item.kind, id: item.id })}
       style={{ paddingInlineStart: 8 + depth * 12 }}
-      title={[item.name, timeTip].filter(Boolean).join('\n')}
+      title={[item.name, pathTip, unopenableTip, timeTip].filter(Boolean).join('\n')}
     >
       <Icon size={14} />
       <span>{item.name}</span>
+      {unopenable && <small className="unopenable-hint-tag">{t('仅显示', 'Listed')}</small>}
       {tagText && <small>{tagText}</small>}
       {timeText && <time className="entry-time" dateTime={item.updated || item.created}>{timeText}</time>}
     </button>
@@ -908,7 +939,7 @@ function Literature({
   }
   async function citeInActiveManuscript(targetPaper: Paper) {
     if (!activeDoc) {
-      onError(t('当前课题尚无研究文稿，请先在【文稿】库创建文稿。', 'No manuscript in this project yet. Create one in Manuscript Library first.'));
+      onError(t('当前项目尚无研究文稿，请先在【文稿】库创建文稿。', 'No manuscript in this project yet. Create one in Manuscript Library first.'));
       return;
     }
     setCiting(true);
@@ -1040,12 +1071,12 @@ function Literature({
           title={citeLabel + (paper.journal ? ` · ${paper.journal}` : '')}
           meta={
             <span className="head-meta-inline">
-              <span>{projectPapers.some(p => p.id === paper.id) ? t('当前课题引用题录 · 支持一键 Cite 与证据核验', 'Linked Project Reference · Citation & Evidence Node') : t('共享文献库题录', 'Shared Reference Library')}</span>
+              <span>{projectPapers.some(p => p.id === paper.id) ? t('当前项目引用题录 · 支持一键 Cite 与证据核验', 'Linked Project Reference · Citation & Evidence Node') : t('共享文献库题录', 'Shared Reference Library')}</span>
               <TimeChip updated={paper.updated} />
             </span>
           }
         >
-          <button className="button" onClick={() => setDialog('link')}><Link2 size={14} />{t('归入课题文献夹', 'Add to Folder')}</button>
+          <button className="button" onClick={() => setDialog('link')}><Link2 size={14} />{t('归入项目文献夹', 'Add to Folder')}</button>
           <button className="button primary" onClick={() => setDialog('claim')}><Plus size={14} />{t('提炼证据主张', 'Extract Claim')}</button>
         </Head>
 
@@ -1179,7 +1210,7 @@ function Literature({
             ) : null;
           })}
 
-          <div className="library-relations"><b>{t('当前课题归属文献夹（支持一文多夹引用）', 'Project Collections')}</b></div>
+          <div className="library-relations"><b>{t('当前项目归属文献夹（支持一文多夹引用）', 'Project Collections')}</b></div>
           {state.paperLinks.filter(l => l.paperId === paper.id).map(l => (
             <div className="paper-membership" key={l.id}>
               <Folder size={14} />
@@ -1254,7 +1285,7 @@ function Literature({
       <Head
         title={shared ? (selected.id === 'graph' ? t('显式文献证据关系图谱', 'Explicit Evidence Network') : t('共享题录与摘要库', 'Shared Citation & Abstract Library')) : title}
         onRename={!shared ? onRenameFolder : undefined}
-        meta={shared ? t(`共 ${filtered.length} 篇标准题录 · 支持 Zotero 双向互通 (.bib / 本机直连)`, `${filtered.length} references · Native Zotero & BibTeX sync`) : `${state.project.name} · ${t(`${filtered.length} 篇课题题录`, `${filtered.length} project references`)}`}
+        meta={shared ? t(`共 ${filtered.length} 篇标准题录 · 支持 Zotero 双向互通 (.bib / 本机直连)`, `${filtered.length} references · Native Zotero & BibTeX sync`) : `${state.project.name} · ${t(`${filtered.length} 篇项目题录`, `${filtered.length} project references`)}`}
       >
         {!shared && <button className="button" onClick={() => onPick({ kind: 'papers', id: 'graph' })}><Link2 size={14} />{t('证据图谱', 'Evidence Graph')}</button>}
         {filtered.length > 0 && (
@@ -1600,6 +1631,11 @@ function AnalysisDetail({
         meta={
           <span className="head-meta-inline">
             <span>{t(`${state.project.name} · R 快照 #${(a.runId || a.id).slice(0, 8)}`, `${state.project.name} · R snapshot #${(a.runId || a.id).slice(0, 8)}`)}</span>
+            {a.relPath && (
+              <code className="explicit-path-pill" title={t('项目显式存储路径', 'Explicit project storage path')}>
+                {a.relPath}
+              </code>
+            )}
             <TimeChip updated={a.updated} />
           </span>
         }
@@ -1877,27 +1913,140 @@ function Head({
 function Empty({ label, children }: { label: string; children?: ReactNode }) {
   return <div className="asset-empty"><Folder size={25} /><p>{label}</p>{children}</div>;
 }
+function folderAncestorChain(folders: AssetFolder[], activeFolderId: string | null): AssetFolder[] {
+  const chain: AssetFolder[] = [];
+  const seen = new Set<string>();
+  let cur = activeFolderId ? folders.find(f => f.id === activeFolderId) : undefined;
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    chain.unshift(cur);
+    cur = cur.parentId ? folders.find(f => f.id === cur!.parentId) : undefined;
+  }
+  return chain;
+}
+function ExplicitFolderTrail({
+  rootRelPath,
+  folders,
+  activeFolderId,
+  onPick
+}: {
+  rootRelPath?: string | null;
+  folders: AssetFolder[];
+  activeFolderId: string | null;
+  onPick: (p: Pick) => void;
+}) {
+  const { t } = useI18n();
+  const chain = folderAncestorChain(folders, activeFolderId);
+  const rootLabel = rootRelPath || 'projects';
+  return (
+    <nav className="explicit-path-breadcrumb" aria-label={t('显式文件夹路径', 'Explicit folder path')}>
+      <button
+        type="button"
+        className={'explicit-path-seg ' + (!activeFolderId ? 'current' : '')}
+        title={t('返回当前项目该库根目录', 'Return to project library root folder')}
+        onClick={() => onPick({ kind: 'overview' })}
+      >
+        {rootLabel}
+      </button>
+      {chain.map(f => {
+        const isCurrent = f.id === activeFolderId;
+        return (
+          <span key={f.id} className="explicit-path-step">
+            <span className="explicit-path-slash">/</span>
+            <button
+              type="button"
+              className={'explicit-path-seg ' + (isCurrent ? 'current' : '')}
+              onClick={() => onPick({ kind: 'folder', id: f.id })}
+            >
+              {f.name}
+            </button>
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
 function AssetList({
-  items, projectId, area, onPick, onDuplicate, onRename, onQuote, menu
+  items, folders, activeFolderId, hierarchical = false, projectId, area, onPick, onDuplicate, onRename, onReveal, onQuote, menu
 }: {
   items: Item[];
+  folders?: AssetFolder[];
+  activeFolderId?: string | null;
+  hierarchical?: boolean;
   projectId?: string;
   area?: View;
   onPick: (p: Pick) => void;
   onDuplicate?: (item: Pick & { name: string }) => void;
   onRename?: (item: Pick & { name: string }, nextName: string) => Promise<unknown> | void;
+  onReveal?: (item: Pick) => void;
   onQuote?: (node: DragNode) => void;
   menu?: MenuOp;
 }) {
   const { t } = useI18n();
+  if (hierarchical && folders) {
+    const curId = activeFolderId || null;
+    const curFolder = curId ? folders.find(f => f.id === curId) : undefined;
+    const childFolders = folders.filter(f => (f.parentId || null) === curId);
+    const directItems = items.filter(x => (x.folderId || null) === curId);
+    const folderEntries: Item[] = childFolders.map(cf => {
+      const subFolderCount = folders.filter(sub => sub.id !== cf.id && under(folders, sub.id, cf.id)).length;
+      const subItemCount = items.filter(it => under(folders, it.folderId, cf.id)).length;
+      const totalInside = subFolderCount + subItemCount;
+      return {
+        id: cf.id,
+        name: cf.name,
+        kind: 'folder',
+        folderId: cf.parentId,
+        relPath: cf.relPath,
+        tag: t(`${totalInside} 项`, `${totalInside} items`),
+        updated: cf.updated
+      };
+    });
+    const combined = [...folderEntries, ...directItems];
+    if (!combined.length && !curFolder) {
+      return <Empty label={t('此文件夹暂无内容（可新建、导入或直接向本地项目目录放入任意文件）', 'This folder is empty (create, import, or drop files directly into the local project folder)')} />;
+    }
+    return (
+      <div className="asset-index folder-directory-index">
+        {curFolder && (
+          <button
+            type="button"
+            className="directory-entry directory-up-entry"
+            onClick={() => onPick(curFolder.parentId ? { kind: 'folder', id: curFolder.parentId } : { kind: 'overview' })}
+          >
+            <CornerLeftUp size={14} />
+            <span>.. {t('返回上级文件夹', 'Up to parent folder')}</span>
+            <small>{curFolder.parentId ? (folders.find(f => f.id === curFolder.parentId)?.name || '') : t('项目根目录', 'Root')}</small>
+          </button>
+        )}
+        {combined.map(x => (
+          <Entry
+            key={`${x.kind}:${x.id}`}
+            item={x}
+            projectId={projectId}
+            area={area}
+            onPick={onPick}
+            onDuplicate={onDuplicate}
+            onRename={onRename}
+            onReveal={onReveal}
+            onQuote={onQuote}
+            menu={menu}
+          />
+        ))}
+        {!combined.length && (
+          <Empty label={t('此子文件夹暂无文件', 'No files in this subfolder yet')} />
+        )}
+      </div>
+    );
+  }
   return items.length ? (
     <div className="asset-index">
-      {items.map(x => <Entry key={x.id} item={x} projectId={projectId} area={area} onPick={onPick} onDuplicate={onDuplicate} onRename={onRename} onQuote={onQuote} menu={menu} />)}
+      {items.map(x => <Entry key={x.id} item={x} projectId={projectId} area={area} onPick={onPick} onDuplicate={onDuplicate} onRename={onRename} onReveal={onReveal} onQuote={onQuote} menu={menu} />)}
     </div>
   ) : <Empty label={t('此目录暂无资产', 'No assets in this folder')} />;
 }
 
-export default function Workspace({ state, projects, scope, view, onView, onRefresh, onError, analysisJump, onAnalysisSelected, catalog, menu, onProject, assetJump, onAction, onQuote }: Props) {
+export default function Workspace({ state, projects, scope, view, onView, onRefresh, onError, analysisJump, onAnalysisSelected, catalog, menu, onProject, onRelocateProject, assetJump, onAction, onQuote }: Props) {
   const { lang, t } = useI18n();
   const [picks, setPicks] = useState<Partial<Record<View, Pick>>>(() => {
     const firstTable = state.tables.find(t => t.id === 'demo-cohort') || state.tables[0];
@@ -1917,6 +2066,11 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
 
   const tab = view;
   const selected = picks[tab] || { kind: 'overview' };
+  const [previewEntry, setPreviewEntry] = useState<CatalogItem | null>(null);
+  const previewGroup = previewEntry?.area === tab && previewEntry.projectId !== state.project.id
+    ? catalog?.areas[tab].find(group => group.id === previewEntry.projectId) : undefined;
+  const preview = previewGroup?.items.find(item => item.kind === previewEntry?.kind && item.id === previewEntry.id);
+  useEffect(() => { setPreviewEntry(null); }, [tab, state.project.id]);
   const [destinations, setDestinations] = useState<Partial<Record<View, string | null>>>({});
   const [compilerFileId, setCompilerFileId] = useState<string | null>(null);
   const [toolsHubTab, setToolsHubTab] = useState<'instruments' | 'pipelines' | 'toolpacks'>('instruments');
@@ -1925,6 +2079,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
   const folderId = selected.kind === 'folder' ? selected.id || null : destinations[tab] || null;
 
   const pick = (next: Pick, area: View = tab) => {
+    setPreviewEntry(null);
     setPicks(p => ({ ...p, [area]: next }));
     setDirectoryOpen(false);
     if (next.kind === 'folder' || next.kind === 'overview') setDestinations(p => ({ ...p, [area]: next.id || null }));
@@ -2009,11 +2164,11 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
             return paper ? [{ id: paper.id, name: paper.title, kind: 'paper' as const, folderId: l.folderId, tag: String(paper.year || ''), updated: paper.updated, created: earliestHistory.get(paper.id) }] : [];
           })
         : tab === 'analysis'
-          ? state.analyses.map(a => ({ ...a, kind: 'analysis', tag: a.syncing ? t('同步中', 'Syncing') : a.stale ? t('待更新', 'Stale') : `N=${a.n}`, updated: a.updated, created: earliestHistory.get(a.id) }))
+          ? state.analyses.map(a => ({ ...a, kind: 'analysis', relPath: a.relPath, tag: a.syncing ? t('同步中', 'Syncing') : a.stale ? t('待更新', 'Stale') : `N=${a.n}`, updated: a.updated, created: earliestHistory.get(a.id) }))
           : tab === 'document'
             ? [
-                ...state.documents.map(d => ({ id: d.id, name: d.title, folderId: d.folderId, kind: 'document' as const, tag: '原生', updated: d.updated, created: earliestHistory.get(d.id) })),
-                ...state.files.map(f => ({ id: f.id, name: f.title, folderId: f.folderId, kind: 'file' as const, tag: f.format.toUpperCase(), updated: f.updated || f.createdAt, created: f.createdAt || earliestHistory.get(f.id) }))
+                ...state.documents.map(d => ({ id: d.id, name: d.title, folderId: d.folderId, relPath: d.relPath, kind: 'document' as const, tag: '原生', updated: d.updated, created: earliestHistory.get(d.id) })),
+                ...state.files.map(f => ({ id: f.id, name: f.title, folderId: f.folderId, relPath: f.relPath, previewable: f.previewable, kind: 'file' as const, tag: f.format.toUpperCase(), updated: f.updated || f.createdAt, created: f.createdAt || earliestHistory.get(f.id) }))
               ]
             : tab === 'tools'
               ? tools.filter(tool => !tool.builtin).map(tool => ({ ...tool, kind: 'tool', tag: t('外部', 'External'), updated: tool.updated, created: earliestHistory.get(tool.id) }))
@@ -2032,7 +2187,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
 
   const source = state.sources.find(s => s.id === selected.id);
   const analysis = state.analyses.find(a => a.id === selected.id);
-  const activeAnalysisId = view === 'analysis' && analysis ? analysis.id : null;
+  const activeAnalysisId = view === 'analysis' && analysis && !preview ? analysis.id : null;
   useEffect(() => { onAnalysisSelected(activeAnalysisId); }, [activeAnalysisId, onAnalysisSelected]);
   const doc = state.documents.find(d => d.id === selected.id);
   const file = state.files.find(f => f.id === selected.id);
@@ -2052,6 +2207,20 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
   const rootName = labels[tab];
 
   const doWork = async (fn: () => Promise<unknown>) => { try { await fn(); await onRefresh(); } catch (e) { onError((e as Error).message); } };
+
+  function revealFolderOrAsset(target: { kind: Kind; id?: string }, targetArea: View = tab) {
+    const endpoint = target.kind === 'file' && target.id
+      ? `${scope}/files/${encodeURIComponent(target.id)}/reveal`
+      : target.kind === 'document' && target.id
+        ? `${scope}/documents/${encodeURIComponent(target.id)}/reveal`
+        : target.kind === 'analysis' && target.id
+          ? `${scope}/analyses/${encodeURIComponent(target.id)}/reveal`
+          : `${scope}/folders/reveal`;
+    const payload = ['file', 'document', 'analysis'].includes(target.kind)
+      ? {}
+      : { area: targetArea, folderId: target.kind === 'folder' ? (target.id || null) : null };
+    void api(endpoint, 'POST', payload).catch(err => onError((err as Error).message));
+  }
 
   async function uploadDocument(f: File) {
     const query = new URLSearchParams({ name: f.name }); if (folderId) query.set('folder', folderId);
@@ -2082,7 +2251,12 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
     if (item.projectId === state.project.id) {
       pick({ kind: item.kind, id: item.assetId }, item.area);
       if (!item.builtin) setDestinations(p => ({ ...p, [item.area]: item.folderId }));
-    } else onProject(item.projectId, item);
+    } else if (item.area === 'tools') {
+      onProject(item.projectId, item);
+    } else {
+      setPreviewEntry(item);
+      setDirectoryOpen(false);
+    }
   }
   function duplicateEntry(item: Pick & { name: string }, itemProjectId = state.project.id) {
     if (!item.id) return;
@@ -2128,6 +2302,57 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
     .map(item => ({ item, project: g.name }))) || [];
 
   const staleCount = state.analyses.filter(a => a.stale).length;
+  const [workspaceFullscreen, setWorkspaceFullscreen] = useState(false);
+  const enteredBrowserFullscreenRef = useRef(false);
+
+  function toggleWorkspaceFullscreen() {
+    if (!workspaceFullscreen) {
+      setWorkspaceFullscreen(true);
+      if (typeof window !== 'undefined' && !window.document.fullscreenElement) {
+        const req = window.document.documentElement.requestFullscreen;
+        if (typeof req === 'function') {
+          enteredBrowserFullscreenRef.current = true;
+          void req.call(window.document.documentElement).catch(() => {
+            enteredBrowserFullscreenRef.current = false;
+          });
+        }
+      }
+    } else {
+      setWorkspaceFullscreen(false);
+      if (typeof window !== 'undefined' && enteredBrowserFullscreenRef.current && window.document.fullscreenElement) {
+        enteredBrowserFullscreenRef.current = false;
+        void window.document.exitFullscreen?.().catch(() => {});
+      } else {
+        enteredBrowserFullscreenRef.current = false;
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onFullscreenChange = () => {
+      if (!window.document.fullscreenElement && enteredBrowserFullscreenRef.current) {
+        enteredBrowserFullscreenRef.current = false;
+        setWorkspaceFullscreen(false);
+      }
+    };
+    const onWindowKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape' || !workspaceFullscreen) return;
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (window.document.querySelector('.modal-backdrop, dialog[open], .context-menu, .citation-picker')) return;
+      if (!window.document.fullscreenElement) {
+        enteredBrowserFullscreenRef.current = false;
+        setWorkspaceFullscreen(false);
+      }
+    };
+    window.document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => {
+      window.document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onWindowKeyDown);
+    };
+  }, [workspaceFullscreen]);
+
   const tabCounts: Record<View, number> = {
     data: state.tables.length,
     literature: projectPapers.length,
@@ -2138,7 +2363,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
   };
 
   return (
-    <main className="work-pane scoped-workspace">
+    <main className={'work-pane scoped-workspace' + (workspaceFullscreen ? ' is-workspace-fullscreen' : '')}>
       <div className="work-tabs">
         <button className="directory-toggle icon-button" aria-label={t('资产目录', 'Asset directory')} aria-expanded={directoryOpen} onClick={() => setDirectoryOpen(!directoryOpen)}><Folder size={16} /></button>
         {dirCollapsed && (
@@ -2170,7 +2395,23 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
             </button>
           );
         })}
-        <button className="tab-refresh icon-button" aria-label={t('刷新资产', 'Refresh')} title={t('刷新资产', 'Refresh')} onClick={() => void onRefresh()}><RefreshCw size={15} /></button>
+        <div className="work-tabs-actions">
+          <button className="tab-refresh icon-button" aria-label={t('刷新资产', 'Refresh')} title={t('刷新资产', 'Refresh')} onClick={() => void onRefresh()}><RefreshCw size={15} /></button>
+          <button
+            type="button"
+            className={'tab-fullscreen-btn icon-button' + (workspaceFullscreen ? ' active' : '')}
+            aria-pressed={workspaceFullscreen}
+            aria-label={workspaceFullscreen ? t('退出全屏', 'Exit Fullscreen') : t('全屏工作区', 'Fullscreen Workspace')}
+            title={
+              workspaceFullscreen
+                ? t('退出全屏工作区（按 Esc 可退出）', 'Exit fullscreen workspace (press Esc to exit)')
+                : t('全屏展开当前工作区（适用全部六库与文件预览，按 Esc 可退出）', 'Fullscreen current workspace across all libraries & previews (press Esc to exit)')
+            }
+            onClick={toggleWorkspaceFullscreen}
+          >
+            {workspaceFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+        </div>
       </div>
 
       <div className={'workspace-columns ' + (dirCollapsed ? 'dir-collapsed' : '')}>
@@ -2180,12 +2421,14 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
           projectId={state.project.id}
           open={directoryOpen}
           selected={selected}
+          preview={preview}
           highlight={highlight}
           menu={menu}
           timestamps={assetTimestamps}
           onPick={pick}
           onJump={jump}
           onProject={onProject}
+          onRelocateProject={onRelocateProject}
           onAction={onAction}
           onQuote={onQuote}
           onError={onError}
@@ -2203,17 +2446,29 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
         />
         {!dirCollapsed && <PaneResizeHandle pane="directory" label={t('调整资产目录宽度', 'Resize asset directory')} />}
 
-        <section className="asset-content" id="workspace-canvas" aria-label={t('工作区内容', 'Workspace content')}>
+        {preview && previewGroup && (
+          <CrossProjectPreview
+            key={`${preview.projectId}:${preview.kind}:${preview.id}:${preview.updated}`}
+            item={preview}
+            projectName={previewGroup.name}
+            currentScope={scope}
+            onClose={() => setPreviewEntry(null)}
+            onError={onError}
+          />
+        )}
+        {/* Keep local edits and the scroll position intact underneath a read-only preview. */}
+        <section className="asset-content" hidden={!!preview} id={preview ? undefined : 'workspace-canvas'} aria-label={t('工作区内容', 'Workspace content')}>
           {selected.kind === 'all' ? (
             <>
-              <Head title={tab === 'tools' ? t('课题工具总览', 'Project Tools Overview') : t('全部项目资产平铺总览', 'All project assets')} meta={tab === 'tools' ? undefined : catalog?.labels[tab]} />
+              <Head title={tab === 'tools' ? t('项目工具总览', 'Project Tools Overview') : t('全部项目资产平铺总览', 'All project assets')} meta={tab === 'tools' ? undefined : catalog?.labels[tab]} />
               <div className="asset-index global-index">
                 {globalItems.map(({ item, project }) => {
                   const Icon = icons[item.kind];
-                  const canDup = !item.builtin && item.kind !== 'paper';
-                  const itemTimeMeta = assetTimestamps[`${item.kind}:${item.projectId}:${item.assetId}`]
-                    || assetTimestamps[`${item.kind}:${item.assetId}`]
-                    || assetTimestamps[`project:${item.projectId}`];
+                  const foreign = tab !== 'tools' && item.projectId !== state.project.id;
+                  const canDup = !foreign && !item.builtin && item.kind !== 'paper';
+                  const itemTimeMeta = item.updated || item.created ? item
+                    : assetTimestamps[`${item.kind}:${item.projectId}:${item.assetId}`]
+                      || assetTimestamps[`${item.kind}:${item.assetId}`];
                   const itemTimeText = formatCompactTime(itemTimeMeta?.updated || itemTimeMeta?.created, lang);
                   const itemTimeTip = formatTimeTooltip(itemTimeMeta, lang);
                   return (
@@ -2223,12 +2478,12 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                       className="directory-entry"
                       onClick={() => jump(item)}
                       title={[`${item.name} · ${project}`, itemTimeTip].filter(Boolean).join('\n')}
-                      data-clinsaber-drag=""
-                      onPointerDown={e => beginDrag(e, item)}
+                      data-clinsaber-drag={foreign ? undefined : ''}
+                      onPointerDown={foreign ? undefined : e => beginDrag(e, item)}
                       onContextMenu={e => menu(e, [
                         { label: t('打开资产', 'Open asset'), run: () => jump(item) },
                         ...(canDup ? [{ label: t('创建副本', 'Duplicate'), icon: menuIcons.duplicate, run: () => duplicateEntry({ kind: item.kind, id: item.id, name: item.name }, item.projectId) }] : []),
-                        { label: t('引用到助手', 'Quote to assistant'), icon: menuIcons.quote, run: () => onQuote(item) }
+                        ...(foreign ? [] : [{ label: t('引用到助手', 'Quote to assistant'), icon: menuIcons.quote, run: () => onQuote(item) }])
                       ])}
                     >
                       <Icon size={15} />
@@ -2238,7 +2493,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                     </button>
                   );
                 })}
-                {!globalItems.length && <Empty label={tab === 'tools' ? t('暂无课题专属工具', 'No project-specific tools yet') : t('暂无项目资产', 'No project assets yet')} />}
+                {!globalItems.length && <Empty label={tab === 'tools' ? t('暂无项目专属工具', 'No project-specific tools yet') : t('暂无项目资产', 'No project assets yet')} />}
               </div>
             </>
           ) : (
@@ -2265,7 +2520,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                 <>
                   <Head
                     title={t('共享多维数据库总览', 'Shared Multi-dimensional Databases')}
-                    meta={t('跨课题共享原始主库（各课题的筛选子集、清洗中间表与统计派生表均沉淀于下方项目表格集）', 'Cross-project root databases (filtered subsets, cleaned & derived tables live under Project Tables below)')}
+                    meta={t('跨项目共享原始主库（各项目的筛选子集、清洗中间表与统计派生表均沉淀于下方项目表格集）', 'Cross-project root databases (filtered subsets, cleaned & derived tables live under Project Tables below)')}
                   >
                     <button className="button" onClick={() => importSource('public')}><Globe size={14} />{t('导入公共库', 'Import Public')}</button>
                     <button className="button primary" onClick={() => importSource('private')}><Upload size={15} />{t('导入私有库', 'Import Private')}</button>
@@ -2340,11 +2595,37 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                     <Head
                       title={folder?.name || rootName}
                       onRename={renameActiveFolder}
-                      meta={<span className="head-meta-inline"><span>{state.project.name}</span><TimeChip updated={folder?.updated || state.project.updated} /></span>}
+                      meta={
+                        <span className="head-meta-inline">
+                          <ExplicitFolderTrail
+                            rootRelPath={state.project.analysesRelPath}
+                            folders={folders}
+                            activeFolderId={selected.kind === 'folder' ? (selected.id || null) : null}
+                            onPick={pick}
+                          />
+                          <TimeChip updated={folder?.updated || state.project.updated} />
+                        </span>
+                      }
                     >
+                      <button className="button" onClick={() => revealFolderOrAsset(selected.kind === 'folder' ? selected : { kind: 'overview' }, 'analysis')}>
+                        <FolderOpen size={15} />{t('打开本地目录', 'Open Folder')}
+                      </button>
                       <button className="button primary" disabled={!state.tables.length} onClick={() => setOperation('analysis')}><Plus size={15} />{t('新建 R 统计', 'New R Analysis')}</button>
                     </Head>
-                    <AssetList items={shownItems} projectId={state.project.id} area={tab} onPick={pick} onDuplicate={duplicateEntry} onRename={renameEntry} onQuote={onQuote} menu={menu} />
+                    <AssetList
+                      items={items}
+                      folders={folders}
+                      activeFolderId={selected.kind === 'folder' ? (selected.id || null) : null}
+                      hierarchical={true}
+                      projectId={state.project.id}
+                      area={tab}
+                      onPick={pick}
+                      onDuplicate={duplicateEntry}
+                      onRename={renameEntry}
+                      onReveal={it => revealFolderOrAsset(it, 'analysis')}
+                      onQuote={onQuote}
+                      menu={menu}
+                    />
                   </>
                 )
               )}
@@ -2355,6 +2636,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                     <DocumentPanel
                       key={doc.id}
                       document={doc}
+                      workspaceFullscreen={workspaceFullscreen}
                       scope={scope}
                       modelConfigured={Boolean(state.settings.configured || state.settings.translation?.usingDedicated)}
                       translationModelLabel={state.settings.translation?.effectiveModel || state.settings.model || ''}
@@ -2396,16 +2678,38 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
                       onRename={renameActiveFolder}
                       meta={
                         <span className="head-meta-inline">
-                          <span>{t(`${state.project.name} · 支持原生研究文稿，以及 DOCX、PPTX、HTML、Markdown、TXT 与 PDF 文件`, `${state.project.name} · Native Research Manuscripts, DOCX, PPTX, HTML, Markdown, TXT & PDF`)}</span>
+                          <ExplicitFolderTrail
+                            rootRelPath={state.project.documentsRelPath}
+                            folders={folders}
+                            activeFolderId={selected.kind === 'folder' ? (selected.id || null) : null}
+                            onPick={pick}
+                          />
+                          <span>{t('· 文件夹内全量文件索引（含原生 .csmd 与未支持预览格式）', '· All folder files indexed (including native .csmd & non-previewable formats)')}</span>
                           <TimeChip updated={folder?.updated || state.project.updated} />
                         </span>
                       }
                     >
+                      <button className="button" onClick={() => revealFolderOrAsset(selected.kind === 'folder' ? selected : { kind: 'overview' }, 'document')}>
+                        <FolderOpen size={15} />{t('打开本地目录', 'Open Folder')}
+                      </button>
                       <button className="button" onClick={() => void doWork(() => api(scope + '/documents/harvest', 'POST', {}))}><Database size={15} />{t('提取表与DOI入库', 'Harvest Tables & DOIs')}</button>
                       <button className="button" onClick={() => docInput.current?.click()}><Upload size={15} />{t('导入本地文件', 'Import File')}</button>
                       <button className="button primary" onClick={() => setOperation('document')}><Plus size={15} />{t('新建文稿', 'New Document')}</button>
                     </Head>
-                    <AssetList items={shownItems} projectId={state.project.id} area={tab} onPick={pick} onDuplicate={duplicateEntry} onRename={renameEntry} onQuote={onQuote} menu={menu} />
+                    <AssetList
+                      items={items}
+                      folders={folders}
+                      activeFolderId={selected.kind === 'folder' ? (selected.id || null) : null}
+                      hierarchical={true}
+                      projectId={state.project.id}
+                      area={tab}
+                      onPick={pick}
+                      onDuplicate={duplicateEntry}
+                      onRename={renameEntry}
+                      onReveal={it => revealFolderOrAsset(it, 'document')}
+                      onQuote={onQuote}
+                      menu={menu}
+                    />
                   </>
                 )
               )}
@@ -2643,7 +2947,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
       </div>
 
       <input ref={sourceInput} hidden type="file" accept=".xlsx,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={e => { const f = e.target.files?.[0]; if (f) setSourceImport(f); e.target.value = ''; }} />
-      <input ref={docInput} hidden type="file" accept=".docx,.doc,.pptx,.ppt,.pdf,.txt,.md,.html,.htm" onChange={e => { const f = e.target.files?.[0]; if (f) void doWork(() => uploadDocument(f)); e.target.value = ''; }} />
+      <input ref={docInput} hidden type="file" onChange={e => { const f = e.target.files?.[0]; if (f) void doWork(() => uploadDocument(f)); e.target.value = ''; }} />
 
       {sourceImport && (
         <SpreadsheetImportDialog
@@ -2679,7 +2983,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
               label: t('文稿类型', 'Document Type'),
               options: [
                 ['native', t('原生研究文稿（站内活文稿 · 支持 1:1 双语同构、引文、Git 与统计血缘）', 'Native Research Manuscript (Live · 1:1 Bilingual, Citations, Git & Lineage)')],
-                ['pptx', t('汇报幻灯片 (.pptx · 自动载入课题统计图与提纲，只读预览 / AI 可编辑)', 'Presentation Slides (.pptx · Cohort & Figures Deck, Read-Only / AI-Editable)')],
+                ['pptx', t('汇报幻灯片 (.pptx · 自动载入项目统计图与提纲，只读预览 / AI 可编辑)', 'Presentation Slides (.pptx · Cohort & Figures Deck, Read-Only / AI-Editable)')],
                 ['html', t('HTML 网页源码 (.html · 代码原生可编辑 + 浏览器库浏览)', 'HTML Source Code (.html · Editable Code & Browser Preview)')],
                 ['md', t('Markdown 文档 (.md · 代码原生可编辑 + 可视化排版)', 'Markdown (.md · Editable Source & Visual Reader)')],
                 ['txt', t('纯文本 (.txt · 文本原生可编辑)', 'Plain Text (.txt · Editable Text)')]

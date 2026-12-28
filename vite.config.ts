@@ -28,6 +28,7 @@ export default defineConfig({
     react(),
     {
       name: 'clinsaber-ui-token-bootstrap',
+      apply: 'serve',
       transformIndexHtml: {
         order: 'pre',
         handler(html) {

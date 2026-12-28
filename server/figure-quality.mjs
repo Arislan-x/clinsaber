@@ -116,7 +116,7 @@ export async function runFigureQuality(projectId, {
 } = {}, actor = 'human') {
   if (!['review', 'replot'].includes(mode)) throw new Error('请选择审查或重新出图。');
   let analysis = analyses(projectId).find(item => item.id === analysisId);
-  if (!analysis || analysis.status !== 'complete') throw new Error('请选择当前课题中已完成的统计分析。');
+  if (!analysis || analysis.status !== 'complete') throw new Error('请选择当前项目中已完成的统计分析。');
   if (mode === 'replot') {
     if (analysis.type === 'custom') {
       throw new Error('自定义 R 脚本分析请通过 analysis_r（传入 analysis_id）或底部 R 脚本编辑器修改代码重绘。');

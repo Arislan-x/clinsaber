@@ -1,16 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Activity, ArrowUp, Blocks, BookOpen, BrainCircuit, ChartNoAxesCombined, Check, ChevronRight, Clock, Cpu, Database, FileText,
+  Activity, Archive, ArrowUp, Blocks, BookOpen, BrainCircuit, ChartNoAxesCombined, Check, ChevronRight, Clock, Cpu, Database, FileText,
   Flame, FolderOpen, Globe, History, Languages, LoaderCircle, Mail,
   MessageSquare, PanelLeftClose, Play, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck,
-  Sparkles, Square, Table2, Trash2, Wrench, X
+  Sparkles, Square, Table2, Terminal, Trash2, Wrench, X
 } from 'lucide-react';
-import { api } from './api';
-import type { AgentStep, AssetKind, AssetRef, AutonomyMode, Catalog, CatalogItem, ChatMessage, ChatSession, ProjectSummary, Settings, View, WorkspaceState } from './types';
+import { api, ApiError } from './api';
+import { desktop, DesktopControls } from './DesktopControls';
+import type { AgentStep, AssetKind, AssetRef, AutonomyMode, Catalog, CatalogItem, ChatMessage, ChatSession, McpBridgeStatus, ProjectSummary, Settings, View, WorkspaceState } from './types';
 import { SettingsDialog, SimpleForm, type SettingsTab } from './WorkspaceControls';
 import Workspace from './Workspace';
 import MarkdownView from './MarkdownView';
-import { FigureReviewModal, GuidedNextStepBanner, SkillPluginForgeModal, StationMailModal } from './StationModals';
+import { FigureReviewModal, GuidedNextStepBanner, ProjectFolderDialog, SkillPluginForgeModal, StationMailModal } from './StationModals';
 import {
   beginDrag,
   dragTarget,
@@ -62,7 +63,8 @@ function formatComposerModel(settings: Settings | null, fallback: string): { pri
 const figureReviewSkillId = 'builtin:statistical-figure-review';
 
 export default function App() {
-  const { lang, t } = useI18n();
+  const { lang, t, toggleLang } = useI18n();
+  const languageAction = t('切换到英文 (English)', 'Switch to Chinese (中文)');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('clinsaber-theme') || localStorage.getItem('medagi-theme');
     return saved === 'dark' ? 'dark' : 'light';
@@ -81,6 +83,7 @@ export default function App() {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [liveSteps, setLiveSteps] = useState<AgentStep[]>([]);
   const [liveStream, setLiveStream] = useState<{ thinking: string; text: string }>({ thinking: '', text: '' });
+  const [liveMcp, setLiveMcp] = useState<McpBridgeStatus | null>(null);
   const [cpNotes, setCpNotes] = useState<Record<string, string>>({});
   const [resolvingCp, setResolvingCp] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -96,7 +99,10 @@ export default function App() {
   const [figureReviewOpen, setFigureReviewOpen] = useState(false);
   const [forgeOpen, setForgeOpen] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
-  const [form, setForm] = useState<'new' | 'delete' | null>(null);
+  const [form, setForm] = useState<'new' | { archive: ProjectSummary } | null>(null);
+  const archiveTarget = form && form !== 'new' ? form.archive : null;
+  const [updatingArchive, setUpdatingArchive] = useState(false);
+  const [relocateProject, setRelocateProject] = useState<ProjectSummary | null>(null);
   const [creating, setCreating] = useState(false);
   const [pending, setPending] = useState('');
   const [collapsed, setCollapsed] = useState(false);
@@ -170,13 +176,14 @@ export default function App() {
       if (token === stateRequest.current && active.current.projectId === id) {
         setState(current);
         setSettings(current.settings);
+        if (current.mcp) setLiveMcp(current.mcp);
         if (!current.agent.running) {
           setLiveSteps([]);
           setLiveStream({ thinking: '', text: '' });
         }
       }
     } catch (e) {
-      if (token === stateRequest.current && active.current.projectId === id && (e as Error).message !== '项目不存在或已删除。') {
+      if (token === stateRequest.current && active.current.projectId === id && !(e instanceof ApiError && e.status === 404)) {
         error((e as Error).message);
       }
     }
@@ -266,8 +273,8 @@ export default function App() {
     });
     stream.addEventListener('agent_step', e => {
       try {
-        const step = JSON.parse(e.data) as AgentStep & { sessionId?: string };
-        if (!step.sessionId || step.sessionId === active.current.sessionId) {
+        const step = JSON.parse(e.data) as AgentStep & { sessionId?: string | null };
+        if (step.sessionId && step.sessionId === active.current.sessionId) {
           setLiveSteps(prev => {
             const idx = prev.findIndex(s => s.id === step.id);
             if (idx >= 0) return prev.map((item, i) => i === idx ? step : item);
@@ -275,6 +282,13 @@ export default function App() {
           });
         }
       } catch (e) { console.warn('Malformed agent_step event ignored', e); }
+    });
+    stream.addEventListener('mcp_status', e => {
+      try {
+        const pkt = JSON.parse(e.data) as McpBridgeStatus;
+        setLiveMcp(pkt);
+        window.dispatchEvent(new CustomEvent('clinsaber:mcp-status', { detail: pkt }));
+      } catch (err) { console.warn('Malformed mcp_status event ignored', err); }
     });
     stream.addEventListener('agent_stream', e => {
       try {
@@ -448,13 +462,26 @@ export default function App() {
     );
   }
 
+  async function changeProjectArchive(p: ProjectSummary, archive: boolean) {
+    setUpdatingArchive(true);
+    try {
+      if (archive) await api('/catalog/action', 'POST', { action: 'archive', kind: 'project', id: p.id });
+      else await api('/projects/' + p.id + '/restore', 'POST');
+      setForm(null);
+      await Promise.all([reloadProjects(), reloadCatalog()]);
+      setToast(archive ? t(`已归档项目「${p.name}」`, `Archived project “${p.name}”`)
+        : t(`已恢复项目「${p.name}」`, `Restored project “${p.name}”`));
+    } catch (e) { error((e as Error).message); }
+    finally { setUpdatingArchive(false); }
+  }
+
   function projectOptions(p: ProjectSummary) {
-    const node: DragNode = { kind: 'project', id: p.id, name: p.name, projectId: p.id };
     return [
       { label: t('新建会话', 'New session'), icon: <Plus size={14} />, run: () => void api<ChatSession>('/workspace/' + p.id + '/sessions', 'POST').then(async s => { const all = await reloadProjects(); const proj = all.find(x => x.id === p.id); if (proj) enter(proj, s.session_id); }).catch(e => error(e.message)) },
-      { label: t('创建课题副本', 'Duplicate project'), icon: menuIcons.duplicate, run: () => void assetAction({ action: 'duplicate', kind: 'project', id: p.id }).catch(e => error(e.message)) },
+      { label: t('更改项目文件夹位置…', 'Change project folder…'), icon: <FolderOpen size={14} />, run: () => setRelocateProject(p) },
+      { label: t('创建项目副本', 'Duplicate project'), icon: menuIcons.duplicate, run: () => void assetAction({ action: 'duplicate', kind: 'project', id: p.id }).catch(e => error(e.message)) },
       { label: t('重命名项目', 'Rename project'), icon: menuIcons.rename, run: () => sidebarRenamer.start('project:' + p.id) },
-      { label: t('删除项目', 'Delete project'), icon: menuIcons.remove, danger: true, run: () => setEditNode({ mode: 'archive', node }) }
+      { label: t('归档项目', 'Archive project'), icon: <Archive size={14} />, run: () => setForm({ archive: p }) }
     ];
   }
 
@@ -634,6 +661,38 @@ export default function App() {
 
   const pendingCheckpointsCount = current?.checkpoints?.filter(c => c.status === 'pending').length || 0;
   const activeAutonomy: AutonomyMode = current?.policy?.autonomyMode || (current?.policy?.checkpointMode ? 'copilot' : 'guided');
+  const mcpStatus = liveMcp || current?.mcp || state?.mcp || null;
+  const mcpConnectedCount = mcpStatus?.connectedCount || 0;
+  const mcpRunningStep = mcpStatus?.runningStep || null;
+  const mcpClientSummary = (mcpStatus?.sessions || []).map(s => s.clientName).join('、');
+  const mcpPillStateClass = mcpRunningStep ? 'is-running' : mcpConnectedCount > 0 ? 'is-connected' : 'is-idle';
+  const mcpPillLabel = mcpRunningStep
+    ? `MCP · ${mcpRunningStep.clientName}: ${mcpRunningStep.label}`
+    : mcpConnectedCount === 1
+      ? `MCP · ${mcpStatus!.sessions[0].clientName}`
+      : mcpConnectedCount > 1
+        ? t(`MCP · ${mcpConnectedCount} 已连接`, `MCP · ${mcpConnectedCount} Online`)
+        : t('MCP 未连接', 'MCP Idle');
+  const mcpPillTooltip = mcpRunningStep
+    ? t(
+        `外部 MCP 正在执行：${mcpRunningStep.clientName} → ${mcpRunningStep.label}（点击查看连接详情）`,
+        `External MCP running: ${mcpRunningStep.clientName} → ${mcpRunningStep.label} (click for connection details)`
+      )
+    : mcpConnectedCount > 0
+      ? t(
+          `已连接 ${mcpConnectedCount} 个外部智能体（${mcpClientSummary}）· 点击查看实时调用状态与 MCP 配置`,
+          `${mcpConnectedCount} external MCP client(s) connected (${(mcpStatus?.sessions || []).map(s => s.clientName).join(', ')}) · Click for live status & MCP config`
+        )
+      : t(
+          '当前无活跃外部 MCP 客户端连接 · 点击配置 Codex / Antigravity / Claude Code 接入',
+          'No active external MCP client connected · Click to configure Codex / Antigravity / Claude Code'
+        );
+  const externalPendingCheckpoints = (current?.checkpoints || []).filter(
+    cp => cp.status === 'pending' && !chat.some(m => m.body.checkpoint?.id === cp.id)
+  );
+  const mcpProjectSteps = (mcpStatus?.recentSteps || []).filter(
+    s => !projectId || s.projectId === '__active__' || s.projectId === projectId
+  );
 
   return (
     <div className={'app multi-project' + (collapsed ? ' chat-collapsed' : '') + (sidebarCollapsed ? ' sidebar-collapsed' : '')} data-view={view}>
@@ -659,8 +718,8 @@ export default function App() {
         <button className="icon-button compact-projects" aria-label={t('项目与会话', 'Projects & Sessions')} onClick={() => setDrawer(!drawer)}><FolderOpen size={20} /></button>
         <nav className={'project-navigation ' + (drawer ? 'open' : '')} aria-label={t('项目与会话', 'Projects & Sessions')} onContextMenu={e => menu.open(e, [{ label: t('新建项目', 'New Project'), icon: <Plus size={14} />, run: () => setForm('new') }])}>
           <div className="project-nav-title">
-            <span className="project-nav-title-text">{t('课题与会话', 'Projects')}</span>
-            <button className="icon-button" aria-label={t('新建项目', 'New Project')} title={t('新建研究课题', 'New Research Project')} onClick={() => setForm('new')}><Plus size={16} /></button>
+            <span className="project-nav-title-text">{t('项目与会话', 'Projects & Sessions')}</span>
+            <button className="icon-button" aria-label={t('新建项目', 'New Project')} title={t('新建项目', 'New Project')} onClick={() => setForm('new')}><Plus size={16} /></button>
           </div>
           <ul className="project-tree">
             {projects?.filter(p => !p.deletedAt).map(p => (
@@ -693,7 +752,7 @@ export default function App() {
                       <button
                         className="project-toggle"
                         aria-current={p.id === projectId ? 'true' : undefined}
-                        title={[p.name, formatTimeTooltip({ updated: p.updated }, lang)].filter(Boolean).join('\n')}
+                        title={[p.name, p.projectDir ? `${t('项目目录', 'Folder')}: ${p.projectDir}` : '', formatTimeTooltip({ updated: p.updated }, lang)].filter(Boolean).join('\n')}
                         data-clinsaber-drag=""
                         onPointerDown={e => beginDrag(e, { kind: 'project', id: p.id, name: p.name, projectId: p.id })}
                         onKeyDown={e => sidebarRenamer.handleRowKeyDown(e, 'project:' + p.id, true)}
@@ -770,9 +829,9 @@ export default function App() {
           </ul>
           {projects?.some(p => p.deletedAt) && (
             <details className="deleted-projects">
-              <summary>{t('已归档项目', 'Archived')}</summary>
+              <summary>{t('已归档项目', 'Archived projects')}</summary>
               {projects.filter(p => p.deletedAt).map(p => (
-                <button key={p.id} title={t('恢复 ', 'Restore ') + p.name} onClick={() => void api('/projects/' + p.id + '/restore', 'POST').then(() => reloadProjects()).catch(e => error(e.message))}>
+                <button key={p.id} disabled={updatingArchive} aria-label={t('恢复项目 ', 'Restore project ') + p.name} title={t('恢复项目 ', 'Restore project ') + p.name} onClick={() => void changeProjectArchive(p, false)}>
                   <RotateCcw size={13} /><span>{p.name}</span>
                 </button>
               ))}
@@ -800,7 +859,7 @@ export default function App() {
         />
       )}
 
-      <header className="topbar">
+      <header className="topbar" data-desktop={desktop?.platform}>
         <div className="breadcrumbs">
           {sidebarCollapsed && (
             <button
@@ -838,7 +897,7 @@ export default function App() {
                 className="active-project-crumb"
                 inputClassName="crumb-rename-input"
                 value={project.name}
-                hint={t('慢速双击可重命名课题', 'Slow double-click to rename project')}
+                hint={t('慢速双击可重命名项目', 'Slow double-click to rename project')}
                 preserveExtension={false}
                 onRename={next => assetAction({ action: 'rename', kind: 'project', id: project.id, name: next }).catch(err => error(err.message))}
               />
@@ -856,18 +915,35 @@ export default function App() {
           )}
         </div>
         <div className="topbar-right">
+          <button
+            type="button"
+            className={'mcp-status-pill ' + mcpPillStateClass}
+            title={mcpPillTooltip}
+            aria-label={mcpPillTooltip}
+            onClick={() => openSettings('agents')}
+          >
+            {mcpRunningStep ? (
+              <LoaderCircle size={12} className="spin mcp-pill-icon" aria-hidden="true" />
+            ) : (
+              <span className="mcp-pill-dot" aria-hidden="true" />
+            )}
+            <span className="mcp-pill-text">{mcpPillLabel}</span>
+          </button>
           {current && (
             <button type="button" className="button compact station-action-btn" title={t('站内发送多格式研究包或导出 .eml（内置 PHI 隐私门神）', 'Send research package via SMTP or export .eml (with PHI privacy gate)')} onClick={() => setMailOpen(true)}>
               <Mail size={13} />{t('站内发信', 'Deliver')}
             </button>
           )}
+          <button type="button" className="icon-button" title={languageAction} aria-label={languageAction} onClick={toggleLang}>
+            <Languages size={16} aria-hidden="true" />
+          </button>
           {current && (
             <button className="icon-button history-btn" title={t('审计轨迹与 Why-Not 记录', 'Audit Trail & Why-Not Logs')} aria-label={t('修改记录', 'Audit Trail')} onClick={() => setHistoryOpen(true)}>
               <History size={16} />
               {(current.feedbackLogs?.length || 0) > 0 && <small className="badge-dot">{current.feedbackLogs.length}</small>}
             </button>
           )}
-          {project && <button className="icon-button" title={t('归档当前课题', 'Archive Project')} aria-label={t('删除当前项目', 'Archive Project')} onClick={() => setForm('delete')}><Trash2 size={15} /></button>}
+          {desktop && <DesktopControls theme={theme} clients={mcpConnectedCount} />}
         </div>
       </header>
 
@@ -1049,7 +1125,7 @@ export default function App() {
               <div className="welcome-demos">
                 <p className="welcome-hint">{t('可全流程自动串联六库，也可按需单点执行任意环节：', 'Run end-to-end across all 6 libraries, or invoke any single step:')}</p>
                 <div className="modular-quick-grid">
-                  <button type="button" className="modular-chip" onClick={() => { changeView('literature'); setDrafts(d => ({ ...d, [draftKey]: t('检索当前课题相关的最新 PubMed 权威指南与高分文献，提炼显式证据主张并关联至文献库。', 'Search PubMed guidelines & key studies for this cohort, extract explicit evidence claims, and link them to Literature.') })); }}>
+                  <button type="button" className="modular-chip" onClick={() => { changeView('literature'); setDrafts(d => ({ ...d, [draftKey]: t('检索与当前项目相关的最新 PubMed 权威指南与高分文献，提炼显式证据主张并关联至文献库。', 'Search PubMed guidelines & key studies for this project, extract explicit evidence claims, and link them to Literature.') })); }}>
                     <BookOpen size={13} /><span>{t('文献检索与引文', 'Literature & Cite')}</span>
                   </button>
                   <button type="button" className="modular-chip" onClick={() => changeView('document')}>
@@ -1063,6 +1139,85 @@ export default function App() {
                   <ShieldCheck size={13} /><span>{t('本地演练：纳排变更 → Checkpoint 审批 → 自动重算', 'Demo: Criteria Change → Checkpoint → Auto-Recompute')}</span>
                 </button>
               </div>
+            ) : null}
+
+            {externalPendingCheckpoints.map(cp => (
+              <div key={cp.id} className="checkpoint-card pending mcp-checkpoint-card" role="region" aria-label={cp.title}>
+                <div className="checkpoint-card-head">
+                  <ShieldAlert size={15} />
+                  <strong>{cp.title}</strong>
+                  <span className="cp-badge pending">{t('MCP 待核验', 'MCP Pending')}</span>
+                </div>
+                <p>{cp.summary}</p>
+                <div className="checkpoint-controls" onPointerDown={e => e.stopPropagation()}>
+                  <input
+                    placeholder={t('核验批注 / 驳回原因 (沉淀 Why-Not)…', 'Review note or rejection rationale (Why-Not)…')}
+                    value={cpNotes[cp.id] || ''}
+                    onChange={e => setCpNotes(prev => ({ ...prev, [cp.id]: e.target.value }))}
+                  />
+                  <div className="checkpoint-btns">
+                    <button
+                      type="button"
+                      className="button primary compact"
+                      disabled={resolvingCp === cp.id}
+                      onClick={() => void handleCheckpointDecision(cp.id, 'approve')}
+                    >
+                      <Check size={13} />{t('批准执行', 'Approve')}
+                    </button>
+                    <button
+                      type="button"
+                      className="button compact danger-outline"
+                      disabled={resolvingCp === cp.id}
+                      onClick={() => void handleCheckpointDecision(cp.id, 'reject')}
+                    >
+                      <X size={13} />{t('驳回并记 Why-Not', 'Reject (Why-Not)')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {mcpRunningStep ? (
+              <div className="live-agent-box mcp-live-box" role="status" aria-live="polite">
+                <div className="agent-working">
+                  <LoaderCircle size={14} className="spin" />
+                  <span>
+                    {t(
+                      `外部 MCP（${mcpRunningStep.clientName}）正在执行：${mcpRunningStep.label}`,
+                      `External MCP (${mcpRunningStep.clientName}) running: ${mcpRunningStep.label}`
+                    )}
+                  </span>
+                </div>
+                {mcpProjectSteps.length > 0 && (
+                  <ul className="live-steps">
+                    {mcpProjectSteps.map(s => (
+                      <li key={s.id} className={s.status}>
+                        <span className="step-dot" />
+                        <span>{s.clientName} · {s.label}</span>
+                        {s.detail && <small>{s.detail}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : mcpProjectSteps.length > 0 ? (
+              <details className="step-trace mcp-step-trace">
+                <summary>
+                  <Terminal size={12} />{' '}
+                  {t(
+                    `外部 MCP 最近调用轨迹 (${mcpProjectSteps.length} 步)`,
+                    `Recent External MCP Trace (${mcpProjectSteps.length} steps)`
+                  )}
+                </summary>
+                <ul>
+                  {mcpProjectSteps.map(s => (
+                    <li key={s.id} className={s.status}>
+                      <b>{s.clientName} · {s.label}</b>
+                      {s.detail && <small> · {s.detail}</small>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             ) : null}
 
             {(pending || current?.agent.running) && (
@@ -1409,6 +1564,10 @@ export default function App() {
             catalog={catalog}
             menu={menu.open}
             onProject={openProject}
+            onRelocateProject={pid => {
+              const found = projects?.find(x => x.id === pid);
+              if (found) setRelocateProject(found);
+            }}
             assetJump={assetJump}
             onAction={assetAction}
             onQuote={quote}
@@ -1597,16 +1756,29 @@ export default function App() {
       )}
 
       {form === 'new' && (
-        <SimpleForm
-          title={t('新建研究项目', 'New research project')}
-          fields={[{ name: 'name', label: t('项目名称', 'Project name') }, { name: 'description', label: t('研究主题 / 备注', 'Research topic / notes'), optional: true }]}
+        <ProjectFolderDialog
+          mode="create"
           onError={error}
           onClose={() => setForm(null)}
-          onSubmit={async b => {
-            const result = await api<ProjectSummary>('/projects', 'POST', b);
+          onCreated={async result => {
             const updated = await reloadProjects();
+            await reloadCatalog();
             enter(updated.find(p => p.id === result.id) || { ...result, sessions: [] });
             setForm(null);
+          }}
+        />
+      )}
+
+      {relocateProject && (
+        <ProjectFolderDialog
+          mode="relocate"
+          targetProject={relocateProject}
+          onError={error}
+          onClose={() => setRelocateProject(null)}
+          onRelocated={async () => {
+            await Promise.all([reloadProjects(), reloadCatalog(), reloadState()]);
+            setRelocateProject(null);
+            setToast(t('已更新项目文件夹位置并完成目录同步', 'Updated project folder location and synced files'));
           }}
         />
       )}
@@ -1633,17 +1805,18 @@ export default function App() {
         />
       )}
 
-      {form === 'delete' && project && (
+      {archiveTarget && (
         <div className="modal-backdrop">
           <section className="modal" role="dialog" aria-label={t('归档项目', 'Archive project')}>
             <div className="modal-title">
-              <h2>{t(`归档项目「${project.name}」？`, `Archive project “${project.name}”?`)}</h2>
-              <button className="icon-button" onClick={() => setForm(null)} aria-label={t('关闭', 'Close')}><X size={18} /></button>
+              <h2>{t(`归档项目「${archiveTarget.name}」？`, `Archive project “${archiveTarget.name}”?`)}</h2>
+              <button className="icon-button" disabled={updatingArchive} onClick={() => setForm(null)} aria-label={t('关闭', 'Close')}><X size={18} /></button>
             </div>
-            <p>{t('项目将移入左侧底部「已归档项目」并可随时恢复；共享原始数据库与文献证据图谱将完整保留。', 'The project moves to Archived projects at the bottom of the sidebar and can be restored at any time. Shared raw databases and the literature evidence graph are kept intact.')}</p>
+            <p>{t('归档会保留项目文件、数据和会话。你可以随时从左侧栏底部的「已归档项目」恢复。', 'Archiving keeps all project files, data and conversations. Restore the project anytime from Archived projects at the bottom of the sidebar.')}</p>
+            {current?.agent.running && <p role="status">{t('请等待当前任务结束后再归档。', 'Wait for the current task to finish before archiving.')}</p>}
             <div className="modal-actions">
-              <button className="button" onClick={() => setForm(null)}>{t('取消', 'Cancel')}</button>
-              <button className="button danger" disabled={current?.agent.running} onClick={() => void api('/projects/' + project.id, 'DELETE').then(() => reloadProjects()).then(items => { enter(items.find(p => !p.deletedAt) || null); setForm(null); }).catch(e => error(e.message))}>{t('确认归档', 'Confirm archive')}</button>
+              <button className="button" disabled={updatingArchive} onClick={() => setForm(null)}>{t('取消', 'Cancel')}</button>
+              <button className="button primary" disabled={updatingArchive || current?.agent.running} onClick={() => void changeProjectArchive(archiveTarget, true)}>{t('确认归档', 'Confirm archive')}</button>
             </div>
           </section>
         </div>

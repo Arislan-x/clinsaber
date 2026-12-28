@@ -27,14 +27,24 @@ function parseArgs(argv) {
   return { cmd: positional[0] || 'help', positional: positional.slice(1), flags };
 }
 
-function resolveProjectByNameOrId(ref, createIfMissing = false) {
+function resolveProjectByNameOrId(ref, createIfMissing = false, projectDirFlag = undefined) {
   const activeProjects = list('project').filter(p => !p.deletedAt);
-  if (!ref) return activeProjects[0] || createProject({ name: '默认临床研究项目' });
+  if (!ref) {
+    return activeProjects[0] || createProject({
+      name: '默认临床研究项目',
+      ...(projectDirFlag ? { projectDir: String(projectDirFlag) } : { workspaceRoot: process.cwd() })
+    });
+  }
   const exact = activeProjects.find(p => p.id === ref || p.name === ref);
   if (exact) return exact;
   const fuzzy = activeProjects.find(p => p.name.toLowerCase().includes(String(ref).toLowerCase()));
   if (fuzzy) return fuzzy;
-  if (createIfMissing) return createProject({ name: String(ref) });
+  if (createIfMissing) {
+    return createProject({
+      name: String(ref),
+      ...(projectDirFlag ? { projectDir: String(projectDirFlag) } : { workspaceRoot: process.cwd() })
+    });
+  }
   throw new Error(`未找到项目「${ref}」。可用项目：${activeProjects.map(p => `${p.name}(${p.id})`).join('、')}`);
 }
 
@@ -56,9 +66,22 @@ async function main() {
     const items = list('project').filter(p => !p.deletedAt).map(p => ({
       id: p.id,
       name: p.name,
+      projectDir: p.projectDir || null,
       tableCount: tables(p.id).length
     }));
     console.log(JSON.stringify(items, null, 2));
+    return;
+  }
+
+  if (cmd === 'create-project') {
+    const projName = String(flags.name || flags.project || '').trim();
+    if (!projName) throw new Error('请通过 --name 指定新研究项目名称。');
+    const created = createProject({
+      name: projName,
+      description: flags.description ? String(flags.description) : '',
+      ...(flags['project-dir'] ? { projectDir: String(flags['project-dir']) } : { workspaceRoot: process.cwd() })
+    });
+    console.log(JSON.stringify(created, null, 2));
     return;
   }
 
@@ -70,7 +93,7 @@ async function main() {
 
   if (cmd === 'ingest') {
     if (!flags.file) throw new Error('请通过 --file 指定待导入的 .xlsx 或 .csv 文件路径。');
-    const proj = resolveProjectByNameOrId(flags.project, true);
+    const proj = resolveProjectByNameOrId(flags.project, true, flags['project-dir']);
     const absPath = path.resolve(String(flags.file));
     const parsed = await parseSpreadsheetBuffer(readFileSync(absPath), path.basename(absPath), { sheetName: flags.sheet });
     const name = String(flags.name || path.basename(absPath).replace(/\.(xlsx|csv|tsv)$/i, '')).trim();
@@ -231,7 +254,7 @@ async function main() {
 用法:
   .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs projects
   .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs sixlib --project "西南MSI-H"
-  .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs ingest --project "课题名" --file path/to/data.xlsx
+  .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs ingest --project "项目名" --file path/to/data.xlsx
   .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs clean --project "西南MSI-H" --table "西南MSI-H"
   .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs stats --project "西南MSI-H" --type table1_sci --group "能否入组IDH突变DMMR队列"
   .\\.runtime\\node\\node.exe scripts/clinsaber-cli.mjs scistat --project "西南MSI-H" --mode audit

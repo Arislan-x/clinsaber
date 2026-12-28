@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { dataDir } from './store.mjs';
 import { owned, projectOf } from './projects.mjs';
+import { resolveAnalysisDiskDir } from './project-fs.mjs';
 import { executeR } from './analysis.mjs';
 import { withoutPlotDevices } from './figure-style.mjs';
 
@@ -436,7 +437,7 @@ function buildDrawingMlShapeXml(shapeId, item, stageOffsetX, stageOffsetY, emuPe
 export async function exportAnalysisToVectorPptx(projectId, analysisId) {
   const analysis = owned('analysis', analysisId, projectId);
   const project = projectOf(projectId);
-  const runDir = path.join(dataDir, 'analyses', analysis.runId || analysis.id);
+  const runDir = resolveAnalysisDiskDir(analysis, projectId);
   const svgPath = path.join(runDir, 'figure.svg');
   const pngPath = path.join(runDir, 'figure.png');
   if (!existsSync(svgPath)) {
@@ -575,7 +576,7 @@ export async function exportAnalysisToVectorPptx(projectId, analysisId) {
 
 export async function exportAnalysisToAi(projectId, analysisId) {
   const analysis = owned('analysis', analysisId, projectId);
-  const runDir = path.join(dataDir, 'analyses', analysis.runId || analysis.id);
+  const runDir = resolveAnalysisDiskDir(analysis, projectId);
   const cachedAiPath = path.join(runDir, 'figure.ai');
 
   if (existsSync(cachedAiPath)) {

@@ -5,15 +5,21 @@
 
 ---
 
-## Quick Launch on Windows (`v1.0.1` · Zero External Dependencies)
+## Quick Launch on Windows (`v1.1.0` · Zero External Dependencies)
 
-1. Download **[`ClinSaber-v1.0.1-Windows-x64.zip`](https://github.com/Arislan-x/clinsaber/releases/download/v1.0.1/ClinSaber-v1.0.1-Windows-x64.zip)** from [GitHub Releases (`v1.0.1`)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.0.1) and extract the entire archive to a local folder (such as `D:\ClinSaber` — do not launch directly inside a temporary archive preview).
-2. Double-click **`Start-ClinSaber.cmd`** to launch the local service (`127.0.0.1:4311`, bundling portable Node.js 24 and R 4.6.2) and open ClinSaber in a standalone **Windows desktop application window**. No external Node.js, Python, R, Docker, or cloud LLM API key is required. Once running, you can also open **`http://127.0.0.1:4311`** in any web browser (Edge, Chrome, Firefox) interchangeably against the same live local workspace.
-3. Follow the 10-minute walkthrough in **[`docs/USER_GUIDE.md`](./USER_GUIDE.md)** (or `User-Guide.html` inside the extracted folder) using **`examples/synthetic_demo_cohort.csv`** (`54` synthetic specimen rows across `42` simulated patients; zero real patient data). Double-click **`Stop-ClinSaber.cmd`** to stop the local background service.
+1. Download **[`ClinSaber-v1.1.0-Windows-x64.zip`](https://github.com/Arislan-x/clinsaber/releases/download/v1.1.0/ClinSaber-v1.1.0-Windows-x64.zip)** from [GitHub Releases (`v1.1.0`)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0) and extract the entire archive to a local folder (such as `D:\ClinSaber` — do not launch directly inside a temporary archive preview).
+2. Extract ClinSaber-v1.1.0-Windows-x64.zip completely and double-click ClinSaber.exe. Node.js 24 and R 4.6.2 are included. The desktop app runs without a browser or terminal. Open http://127.0.0.1:4311 in a browser to use the same running service. The language icon at the top right switches between English and Chinese.
+3. Closing the window hides it in the tray by default. Change this under Settings → General. The power button quits the app and stops only its own backend. Before upgrading, stop the service and back up both data and project folders. The desktop data folder defaults to %APPDATA%\ClinSaber\.data. To reuse an existing workspace, set CLINSABER_DATA_DIR to its absolute data path before launch. Never run two services on the same data folder.
 
 ---
 
 ## Release History
+
+### `ClinSaber v1.1.0`
+
+- Preview files across projects without switching the active project. Archive and restore projects from the sidebar. Full-screen zoom preserves manuscript line breaks and saved font sizes.
+- Desktop, browser and MCP clients share the same live backend. Each client stores its own language and theme preferences.
+- SHA-256: `638d7ee59a1db416d5cc19e4f43891605ebe4053cf1de56de328ee05964685cd`
 
 ### `ClinSaber v1.0.1`
 

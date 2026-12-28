@@ -144,8 +144,8 @@ function shouldMergeWithNext(prevText: string, nextText: string): boolean {
   if (LIST_MARKER_ONLY_RX.test(prevText)) return true;
   if (ABBREV_TAIL_RX.test(prevText)) return true;
   if (SINGLE_INITIAL_TAIL_RX.test(prevText)) return true;
-  // Prevent splitting file extensions like "outdated .docx" or decimal continuations
-  if (/\.\s*$/.test(prevText) && /^\s*[a-z0-9]/i.test(nextText) && /\.[a-z0-9]{2,5}\b/i.test(prevText.trimEnd().slice(-2) + nextText.trimStart().slice(0, 6))) {
+  // Prevent splitting file extensions like "outdated .docx" (only when there is NO space around the dot and extension is lowercase)
+  if (/\.$/.test(prevText) && /^[a-z0-9]{1,5}\b/.test(nextText)) {
     return true;
   }
   if (!HAS_MEANINGFUL_CHAR_RX.test(nextText)) return true;

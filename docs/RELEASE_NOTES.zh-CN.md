@@ -5,15 +5,21 @@
 
 ---
 
-## Windows 免安装下载与快速启动（`v1.0.1`）
+## Windows 免安装下载与快速启动（`v1.1.0`）
 
-1. 从 [GitHub Releases (`v1.0.1`)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.0.1) 下载 **[`ClinSaber-v1.0.1-Windows-x64.zip`](https://github.com/Arislan-x/clinsaber/releases/download/v1.0.1/ClinSaber-v1.0.1-Windows-x64.zip)**，完整解压缩到本地磁盘目录（如 `D:\ClinSaber`，请勿在压缩软件临时预览窗口内直接运行）。
-2. 双击 **`Start-ClinSaber.cmd`** 启动本机服务（默认监听 `127.0.0.1:4311`，已内置便携版 Node.js 24 与 R 4.6.2 统计引擎）并以**独立桌面应用窗口**打开 ClinSaber——无需另装 Node.js、Python、R、Docker，不配置任何大模型 API 密钥亦可完整离线运行。启动后除独立桌面窗口外，您也可随时在任意浏览器（Edge / Chrome / Firefox）访问 **`http://127.0.0.1:4311`** 双端同步操作同一套本机工作区状态。
-3. 配合随包附带的纯合成练习队列 **`examples/synthetic_demo_cohort.csv`**（`54` 条模拟标本记录 → `42` 名虚拟患者，零真实患者信息），对照 **[`docs/USER_GUIDE.zh-CN.md`](./docs/USER_GUIDE.zh-CN.md)**（或解压目录内的离线版 `User-Guide.html`）可在 10 分钟内走完从患者级去重到 `HTTP 409` 保鲜导出的完整闭环。需停止后台服务时双击 **`Stop-ClinSaber.cmd`**。
+1. 从 [GitHub Releases (`v1.1.0`)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0) 下载 **[`ClinSaber-v1.1.0-Windows-x64.zip`](https://github.com/Arislan-x/clinsaber/releases/download/v1.1.0/ClinSaber-v1.1.0-Windows-x64.zip)**，完整解压缩到本地磁盘目录（如 `D:\ClinSaber`，请勿在压缩软件临时预览窗口内直接运行）。
+2. 完整解压 ClinSaber-v1.1.0-Windows-x64.zip，双击 ClinSaber.exe。安装包内置 Node.js 24 和 R 4.6.2，不需要浏览器或常驻终端。网页访问 http://127.0.0.1:4311 可连接同一后台。右上角语言图标可切换中英文。
+3. 默认关闭窗口会收至托盘，可在「设置 → 通用」修改。电源按钮仅退出客户端及其启动的后台。升级前先停止服务，备份数据和项目目录。桌面版数据默认位于 %APPDATA%\ClinSaber\.data。要沿用原工作区，请在启动前将 CLINSABER_DATA_DIR 设为原数据目录的绝对路径。不要让两个后台同时操作同一数据目录。
 
 ---
 
 ## 版本演进记录
+
+### `ClinSaber v1.1.0`
+
+- 支持跨项目只读预览、项目归档和恢复；文稿全屏等比放大，不改变换行及保存的字号。
+- 桌面端、网页与 MCP 接入同一后台时共享数据。语言和主题偏好分别保存在各端。
+- SHA-256: `638d7ee59a1db416d5cc19e4f43891605ebe4053cf1de56de328ee05964685cd`
 
 ### `ClinSaber v1.0.1`
 

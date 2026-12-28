@@ -13,9 +13,11 @@
   <a href="./README.md">English</a> · <strong>简体中文</strong> &nbsp;|&nbsp;
   <a href="https://arislan-x.github.io/clinsaber/"><strong>交互式学术官网</strong></a> &nbsp;|&nbsp;
   <a href="./docs/USER_GUIDE.zh-CN.md">使用教程</a> &nbsp;|&nbsp;
-  <a href="https://github.com/Arislan-x/clinsaber/releases">软件下载与发行版</a> &nbsp;|&nbsp;
+  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0">Windows x64 · v1.1.0</a> &nbsp;|&nbsp;
   <a href="./docs/RELEASE_NOTES.zh-CN.md">版本发行说明</a>
 </p>
+
+**[ClinSaber v1.1.0 · Windows x64](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0)**：完整解压并双击 `ClinSaber.exe`。桌面端、网页和 MCP 接入同一后台时共享项目更新。升级前请备份旧数据，参阅[启动与迁移说明](./docs/RELEASE_NOTES.zh-CN.md)。
 
 ---
 
@@ -137,7 +139,7 @@
 | :--- | :--- |
 | **交互式双语学术官网** | **[https://arislan-x.github.io/clinsaber/](https://arislan-x.github.io/clinsaber/)** —— 涵盖工作站演进、ACRI 理念、六大工作空间、工具生态、验证体系、在线使用教程与研发团队七大专章 |
 | **完整图文教程与全按钮规范** | **[中文完整手册 (`docs/USER_GUIDE.zh-CN.md`)](./docs/USER_GUIDE.zh-CN.md)** · **[English Manual (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** · **[纯合成练习队列 CSV](./examples/synthetic_demo_cohort.csv)**（`54` 条模拟标本 → `42` 名虚拟患者） |
-| **免安装软件包与版本发行说明** | **[GitHub Releases（Windows 免安装即用包下载）](https://github.com/Arislan-x/clinsaber/releases)** · **[版本发行说明与启动指南 (`docs/RELEASE_NOTES.zh-CN.md`)](./docs/RELEASE_NOTES.zh-CN.md)** |
+| **免安装软件包与版本发行说明** | **[GitHub Releases（Windows 免安装即用包下载）](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0)** · **[版本发行说明与启动指南 (`docs/RELEASE_NOTES.zh-CN.md`)](./docs/RELEASE_NOTES.zh-CN.md)** |
 
 ### 开发者源码构建、命令行与自动化回归测试
 

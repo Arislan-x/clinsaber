@@ -24,6 +24,10 @@ export interface Project {
   version: number;
   documentId: string | null;
   browserUrl: string;
+  projectDir?: string | null;
+  relPath?: string | null;
+  analysesRelPath?: string | null;
+  documentsRelPath?: string | null;
   updated?: string;
   deletedAt?: string | null;
 }
@@ -113,6 +117,8 @@ export interface Manuscript {
   citationIds?: string[];
   sourceFileId?: string;
   sourceFileTitle?: string;
+  relPath?: string | null;
+  nativeFormat?: string;
   updated: string;
   folderId?: string | null;
 }
@@ -265,6 +271,7 @@ export interface Analysis {
   fieldY?: string;
   figureOptions?: FigureOptions;
   folderId?: string | null;
+  relPath?: string | null;
   runId?: string;
   autoSync?: boolean;
   syncing?: boolean;
@@ -441,6 +448,8 @@ export interface AssetFolder {
   area: View;
   parentId: string | null;
   isRoot?: boolean;
+  relPath?: string | null;
+  diskDiscovered?: boolean;
   updated?: string;
 }
 export interface PaperLink {
@@ -465,6 +474,9 @@ export interface ProjectFile {
   format: string;
   size: number;
   folderId: string | null;
+  relPath?: string | null;
+  previewable?: boolean;
+  diskDiscovered?: boolean;
   sourceDocumentId?: string;
   deckTheme?: string;
   canRestylePptx?: boolean;
@@ -491,7 +503,7 @@ export interface ProjectTool {
   updated?: string;
 }
 export type AssetKind = 'table' | 'paper' | 'analysis' | 'document' | 'file' | 'bookmark' | 'tool';
-export interface CatalogItem {
+export interface CatalogItem extends AssetTimeMeta {
   id: string;
   assetId: string;
   kind: AssetKind;
@@ -503,6 +515,8 @@ export interface CatalogItem {
   sourceId?: string;
   builtin?: boolean;
   toolKey?: string;
+  relPath?: string;
+  previewable?: boolean;
   tag?: string;
 }
 export interface CatalogGroup {
@@ -560,6 +574,43 @@ export interface FeedbackLog {
   reason: string;
   created: string;
 }
+export interface McpSessionInfo {
+  id: string;
+  clientName: string;
+  clientVersion?: string;
+  transport: 'mcp' | 'http';
+  projectId: string;
+  pid?: number | null;
+  connectedAt: string;
+  lastSeenAt: string;
+  activeTool: string | null;
+  activeToolLabel: string | null;
+  lastTool: string | null;
+  lastToolLabel: string | null;
+  lastToolStatus: 'done' | 'checkpoint' | 'error' | null;
+  lastToolDetail?: string;
+  lastToolAt: string | null;
+  callCount: number;
+}
+export interface McpExternalStep {
+  id: string;
+  tool: string;
+  label: string;
+  status: 'running' | 'done' | 'checkpoint' | 'error';
+  detail?: string;
+  clientName: string;
+  transport: 'mcp' | 'http';
+  projectId: string;
+  at: string;
+}
+export interface McpBridgeStatus {
+  connected: boolean;
+  connectedCount: number;
+  running: boolean;
+  sessions: McpSessionInfo[];
+  runningStep: McpExternalStep | null;
+  recentSteps: McpExternalStep[];
+}
 export interface AppState {
   project: Project;
   literature: Paper[];
@@ -579,6 +630,7 @@ export interface AppState {
     thinking?: string;
     streamingText?: string;
   };
+  mcp?: McpBridgeStatus;
   sessions: ChatSession[];
 }
 export interface MedicalSkill {

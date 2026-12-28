@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import PptxGenJS from 'pptxgenjs';
 import { dataDir, get } from './store.mjs';
 import { analyses, analysisSummaryForExport } from './analysis.mjs';
+import { resolveAnalysisArtifactPath } from './project-fs.mjs';
 import { owner, projectOf, projectPapers, sourceProtection, tables } from './projects.mjs';
 import { upgradeLegacyMarkdownDoc } from './markdown.mjs';
 
@@ -101,7 +102,7 @@ function resolveAnalysisImageBase64(projectId, analysisId) {
   if (!a) return null;
   const { includeFigure } = analysisSummaryForExport(a);
   if (!includeFigure) return null;
-  const pngPath = path.join(dataDir, 'analyses', a.runId || a.id, 'figure.png');
+  const pngPath = resolveAnalysisArtifactPath(a, 'figure.png', projectId);
   if (!existsSync(pngPath)) return null;
   return `image/png;base64,${readFileSync(pngPath).toString('base64')}`;
 }
@@ -193,7 +194,7 @@ function renderCoverSlide(pres, slide, spec, s, theme, pageNum, totalPages) {
     fontFace: FONT_MAIN, fontSize: 9.5, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle'
   });
 
-  slide.addText(cleanText(spec.projectName || 'ClinSaber 临床科研课题', 70), {
+  slide.addText(cleanText(spec.projectName || 'ClinSaber 临床科研项目', 70), {
     x: 0.55, y: 1.45, w: 3.35, h: 1.2,
     fontFace: FONT_MAIN, fontSize: 16, bold: true, color: 'FFFFFF', valign: 'top'
   });
@@ -698,7 +699,7 @@ export function buildSmartDeckSpecFromDocument(docId, options = {}) {
       ? `双语同构研究汇报（${d.bilingual.sourceLang} ↔ ${d.bilingual.targetLang}）· 全链路 R 统计快照与证据核验`
       : `基于「${project.name}」活体队列数据库、文献证据图谱与可复现 R 快照自动构建`,
     meta: [
-      `所属课题：${project.name}`,
+      `所属项目：${project.name}`,
       `源文稿版本：v${d.version}`,
       `关联统计图：${linkedAnalyses.length} 项 · 参考文献：${(d.citationIds?.length || projPapers.length)} 篇`
     ],
@@ -750,7 +751,7 @@ export function buildSmartDeckSpecFromDocument(docId, options = {}) {
     slides.push({
       layout: 'kpi_metrics',
       tag: 'COHORT OVERVIEW',
-      title: '课题队列规模与六库证据总览',
+      title: '项目队列规模与六库证据总览',
       metrics: [
         { label: '纳入独立样本', value: primaryN ? `N = ${primaryN}` : `${projTables.length} 表`, sub: linkedAnalyses[0]?.tableName || '当前活跃研究队列' },
         { label: '主假设检验', value: primaryP != null ? `P = ${Number(primaryP).toPrecision(3)}` : 'R 确定性计算', sub: linkedAnalyses[0]?.name || '参数/非参数双重估计' },

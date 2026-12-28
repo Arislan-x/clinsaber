@@ -1,5 +1,5 @@
-import { useState, type DragEvent, type MouseEvent } from 'react';
-import { Blocks, BookOpen, ChartNoAxesCombined, ChevronDown, ChevronRight, Database, FileText, Folder, FolderOpen, FolderPlus, Globe, Layers, Lock, PanelLeftClose, Plus, ShieldCheck, Table2, Unlock } from 'lucide-react';
+import { useEffect, useState, type DragEvent, type MouseEvent } from 'react';
+import { Blocks, BookOpen, ChartNoAxesCombined, ChevronDown, ChevronRight, Database, File, FileArchive, FileCode2, FileSpreadsheet, FileText, Folder, FolderOpen, FolderPlus, Globe, Image as ImageIcon, Layers, List, Lock, PanelLeftClose, Plus, Presentation, ShieldCheck, Table2, Unlock } from 'lucide-react';
 import { api } from './api';
 import type { AssetFolder, AssetTimeMeta, Catalog, CatalogGroup, CatalogItem, Source, View } from './types';
 import {
@@ -19,6 +19,16 @@ import { paneIds } from './PaneResizeHandle';
 
 export type DirectoryPick = { kind: 'source' | 'sources' | 'paper' | 'papers' | 'folder' | 'table' | 'analysis' | 'document' | 'file' | 'bookmark' | 'tool' | 'overview' | 'all'; id?: string };
 const kindIcons = { table: Table2, paper: BookOpen, analysis: ChartNoAxesCombined, document: FileText, file: FileText, bookmark: Globe, tool: Blocks };
+function fileFormatIcon(tagOrFormat?: string) {
+  const fmt = String(tagOrFormat || '').toLowerCase();
+  if (fmt === 'pptx' || fmt === 'ppt') return Presentation;
+  if (['xlsx', 'xls', 'csv', 'tsv'].includes(fmt)) return FileSpreadsheet;
+  if (['zip', '7z', 'rar', 'tar', 'gz'].includes(fmt)) return FileArchive;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'tif', 'tiff'].includes(fmt)) return ImageIcon;
+  if (['html', 'htm', 'md', 'json', 'r', 'rmd', 'qmd', 'py', 'sql', 'yml', 'yaml', 'xml', 'bib', 'ris', 'tex', 'js', 'ts', 'css', 'sh', 'ps1'].includes(fmt)) return FileCode2;
+  if (['docx', 'doc', 'pdf', 'txt'].includes(fmt)) return FileText;
+  return File;
+}
 type Destination = { projectId: string; folderId: string | null; area: View };
 type Action = { action: string; [key: string]: unknown };
 type Props = {
@@ -27,6 +37,7 @@ type Props = {
   projectId: string;
   open: boolean;
   selected: DirectoryPick;
+  preview?: CatalogItem;
   highlight: Set<string>;
   menu: MenuOp;
   onPick: (p: DirectoryPick) => void;
@@ -39,24 +50,37 @@ type Props = {
   onAddPaper: () => void;
   onFolder: () => void;
   onCreatePrimary?: () => void;
+  onRelocateProject?: (projectId: string) => void;
   onCollapse?: () => void;
   timestamps?: Record<string, AssetTimeMeta>;
 };
 
 function rowStyle(depth: number) { return { paddingInlineStart: 6 + depth * 10 }; }
 
-export default function Directory({ tab, catalog, projectId, open, selected, highlight, menu, onPick, onJump, onProject, onAction, onQuote, onError, onImport, onAddPaper, onFolder, onCreatePrimary, onCollapse, timestamps }: Props) {
+export default function Directory({ tab, catalog, projectId, open, selected, preview, highlight, menu, onPick, onJump, onProject, onAction, onQuote, onError, onImport, onAddPaper, onFolder, onCreatePrimary, onRelocateProject, onCollapse, timestamps }: Props) {
   const { lang, t } = useI18n();
   const [rootState, setRootState] = useState<Record<string, boolean>>({});
   const [folderState, setFolderState] = useState<Record<string, boolean>>({});
   const [groups, setGroups] = useState({ private: true, public: true });
+  const [otherProjectsByTab, setOtherProjectsByTab] = useState<Partial<Record<View, boolean>>>({});
   const [hover, setHover] = useState('');
   const [edit, setEdit] = useState<{ node: DragNode; action: 'rename' | 'move' | 'link' | 'archive' | 'create'; dest?: Destination } | null>(null);
   const renamer = useSlowDoubleClickRename();
+
+  useEffect(() => {
+    setOtherProjectsByTab({});
+  }, [projectId]);
+
   const commitInlineRename = (node: DragNode, nextName: string) =>
     onAction({ action: 'rename', kind: node.kind, id: node.id, projectId: node.projectId, name: nextName })
       .catch(e => onError((e as Error).message));
 
+  const isSingleProjectScopedTab =
+    tab === 'data' || tab === 'literature' || tab === 'analysis' || tab === 'document' || tab === 'browser';
+  const isOtherProject = (id?: string) => isSingleProjectScopedTab && !!id && id !== projectId;
+  const switchAction = (id: string) => ({
+    label: t('切换到此项目', 'Switch to this project'), icon: <Folder size={14} />, run: () => onProject(id)
+  });
   const activeGroups = catalog?.areas[tab] || [];
   const projectTools = tab === 'tools' ? activeGroups.find(group => group.id === projectId)?.items ?? [] : [];
   const builtinTools = Array.from(new Map(
@@ -66,6 +90,9 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
     ? activeGroups.map(group => ({ ...group, items: group.items.filter(item => !item.builtin) }))
       .filter(group => group.id === projectId || group.folders.length > 0 || group.items.length > 0)
     : activeGroups;
+  const currentProjectGroup = projectGroups.find(group => group.id === projectId) || null;
+  const otherProjectGroups = projectGroups.filter(group => group.id !== projectId);
+  const showOtherProjects = !!otherProjectsByTab[tab] || selected.kind === 'all';
   const builtinLabel = t('内置工具', 'Built-in Tools');
   const action = (request: Action) => void onAction(request).catch(e => onError(e.message));
   const rootKey = (p: string) => tab + ':' + p;
@@ -73,25 +100,38 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   const showRoot = (p: string) => setRootState(prev => ({ ...prev, [rootKey(p)]: true }));
   const showFolder = (f: string) => setFolderState(prev => ({ ...prev, [f]: true }));
 
+  const revealLocalPath = (targetProjectId: string, suffix: string, payload: Record<string, unknown> = {}) => {
+    const proj = encodeURIComponent(targetProjectId);
+    void api('/workspace/' + proj + suffix, 'POST', payload).catch(error => {
+      if (error.code === 'local_file_unavailable') {
+        onError(t('找不到对应的本地文件或目录副本，请刷新资产后重试。', 'The local file or folder copy could not be found. Refresh the assets and try again.'));
+      } else if (error.status === 404) {
+        onError(t('工作站后台尚未加载显式文件夹定位功能，请重启 ClinSaber 后重试。', 'The running ClinSaber server has not loaded explicit folder reveal yet. Restart ClinSaber and try again.'));
+      } else {
+        onError(t('无法打开本地所在文件夹。', 'Could not open the containing local folder.'));
+      }
+    });
+  };
+
   const context = (node: DragNode, e: MouseEvent, rename = true, remove = true, inlineRowKey?: string) => {
     const items: MenuAction[] = [];
-    if (node.kind === 'file' && node.projectId) {
-      const project = encodeURIComponent(node.projectId);
-      const file = encodeURIComponent(node.assetId ?? node.id);
+    if (node.projectId && (node.kind === 'file' || node.kind === 'document' || node.kind === 'analysis')) {
+      const targetId = encodeURIComponent(node.assetId ?? node.id);
+      const endpoint = node.kind === 'file'
+        ? `/files/${targetId}/reveal`
+        : node.kind === 'document'
+          ? `/documents/${targetId}/reveal`
+          : `/analyses/${targetId}/reveal`;
       items.push({
         label: t('打开所在文件夹', 'Open Containing Folder'),
         icon: <FolderOpen size={14} />,
-        run: () => {
-          void api('/workspace/' + project + '/files/' + file + '/reveal', 'POST', {}).catch(error => {
-            if (error.code === 'local_file_unavailable') {
-              onError(t('找不到该文件的本地副本。请刷新资产后重试。', 'The local copy could not be found. Refresh the assets and try again.'));
-            } else if (error.status === 404) {
-              onError(t('工作站后台尚未加载文件夹定位功能。请重启 ClinSaber 后重试。', 'The running ClinSaber server has not loaded folder location. Restart ClinSaber and try again.'));
-            } else {
-              onError(t('无法打开该文件所在的文件夹。', 'Could not open the containing folder.'));
-            }
-          });
-        }
+        run: () => revealLocalPath(node.projectId!, endpoint, {})
+      });
+    } else if (node.kind === 'folder' && node.projectId && (tab === 'document' || tab === 'analysis')) {
+      items.push({
+        label: t('打开本地目录', 'Open Local Folder'),
+        icon: <FolderOpen size={14} />,
+        run: () => revealLocalPath(node.projectId!, '/folders/reveal', { area: tab, folderId: node.id })
       });
     }
     if (node.kind === 'folder' && node.projectId) {
@@ -163,7 +203,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
       }
     } else if (node.projectId && node.builtin && node.folderId) {
       items.push({
-        label: t('从课题目录移出', 'Remove from Project Folder'),
+        label: t('从项目目录移出', 'Remove from Project Folder'),
         icon: menuIcons.move,
         run: () => action({ action: 'move', kind: node.kind, id: node.id, projectId: node.projectId, folderId: null })
       });
@@ -203,6 +243,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   };
 
   const canPlace = (node: DragNode, dest: Destination) => {
+    if (isOtherProject(dest.projectId) || isOtherProject(node.projectId)) return false;
     if (node.kind === 'source') return dest.area === 'data';
     if (node.kind === 'shared-paper') return dest.area === 'literature';
     if (node.builtin) return false;
@@ -220,6 +261,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   }
 
   const target = (dest: Destination) => {
+    if (isOtherProject(dest.projectId)) return {};
     const key = dest.folderId || dest.projectId;
     return {
       'data-clinsaber-drop': '',
@@ -238,18 +280,25 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   }
 
   function nodeRow(item: CatalogItem, depth: number) {
-    const Icon = kindIcons[item.kind];
+    const Icon = item.kind === 'file' ? fileFormatIcon(item.tag) : kindIcons[item.kind];
     const node: DragNode = { ...item };
-    const current = item.projectId === projectId && selected.kind === item.kind && selected.id === item.assetId;
+    const foreign = isOtherProject(item.projectId);
+    const current = preview
+      ? preview.projectId === item.projectId && preview.kind === item.kind && preview.id === item.id
+      : item.projectId === projectId && selected.kind === item.kind && selected.id === item.assetId;
     const name = item.kind === 'tool' ? toolDisplayName(item, t) : item.name;
+    const unopenable = item.kind === 'file' && item.previewable === false;
     const baseTitle = item.fullTitle && item.fullTitle !== name ? `${name} — ${item.fullTitle}` : name;
-    const tMeta = !item.builtin
-      ? (lookupTime(item.kind, item.assetId, item.projectId) || lookupTime(item.kind, item.id, item.projectId))
-      : undefined;
+    const pathLine = item.relPath ? `${t('显式路径', 'Path')}: ${item.relPath}` : '';
+    const unopenableLine = unopenable ? t('当前格式暂不支持站内直接打开，已在目录中完整显示', 'Not previewable in-station · shown in folder directory') : '';
+    const localTime = lookupTime(item.kind, item.assetId, item.projectId) || lookupTime(item.kind, item.id, item.projectId);
+    const tMeta = item.builtin ? undefined : {
+      updated: item.updated || localTime?.updated, created: item.created || localTime?.created
+    };
     const timeTip = formatTimeTooltip(tMeta, lang);
     const shortTime = formatDirectoryTime(tMeta?.updated || tMeta?.created);
-    const hoverTitle = [baseTitle, timeTip].filter(Boolean).join('\n');
-    const canRename = item.kind !== 'paper' && !item.builtin;
+    const hoverTitle = [baseTitle, pathLine, unopenableLine, timeTip].filter(Boolean).join('\n');
+    const canRename = !foreign && item.kind !== 'paper' && !item.builtin;
     const rowKey = `${item.kind}:${item.id}`;
     if (canRename && renamer.isEditing(rowKey)) {
       return (
@@ -275,12 +324,15 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
       <button
         key={item.id}
         draggable={false}
-        className={'directory-entry ' + (current ? 'selected' : '')}
+        className={'directory-entry ' + (unopenable ? 'is-unopenable-entry ' : '') + (current ? 'selected' : '')}
         style={rowStyle(depth)}
-        data-clinsaber-drag=""
-        onPointerDown={e => beginDrag(e, node)}
+        data-clinsaber-drag={foreign ? undefined : ''}
+        onPointerDown={foreign ? undefined : e => beginDrag(e, node)}
         onKeyDown={e => renamer.handleRowKeyDown(e, rowKey, canRename)}
-        onContextMenu={e => context(node, e, canRename, !item.builtin, canRename ? rowKey : undefined)}
+        onContextMenu={e => foreign ? menu(e, [
+          { label: t('只读预览', 'Read-only preview'), run: () => onJump(item) },
+          switchAction(item.projectId)
+        ]) : context(node, e, canRename, !item.builtin, canRename ? rowKey : undefined)}
         aria-current={current ? 'true' : undefined}
         title={hoverTitle}
         onClick={e => {
@@ -306,9 +358,10 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   }
 
   function folderRow(group: CatalogGroup, f: AssetFolder, depth: number) {
+    const foreign = isOtherProject(group.id);
     const node: DragNode = { kind: 'folder', id: f.id, name: f.name, projectId: group.id, area: tab };
     const dest = { area: tab, projectId: group.id, folderId: f.id };
-    const isOpen = !!folderState[f.id];
+    const isOpen = folderState[f.id] ?? (isSingleProjectScopedTab && group.id === projectId && depth === 1);
     const isSelected = group.id === projectId && selected.kind === 'folder' && selected.id === f.id;
     const rowKey = `folder:${f.id}`;
     const tMeta = f.updated ? { updated: f.updated } : lookupTime('folder', f.id, group.id);
@@ -316,7 +369,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
     const shortTime = formatDirectoryTime(tMeta?.updated || tMeta?.created);
     return (
       <div key={f.id}>
-        {renamer.isEditing(rowKey) ? (
+        {!foreign && renamer.isEditing(rowKey) ? (
           <div
             className={'directory-entry is-renaming-row ' + (selected.id === f.id ? 'selected' : '')}
             style={rowStyle(depth)}
@@ -337,17 +390,17 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
             className={'directory-entry ' + (hover === f.id ? 'drop-target ' : '') + (selected.id === f.id ? 'selected' : '')}
             style={rowStyle(depth)}
             aria-expanded={isOpen}
-            data-clinsaber-drag=""
-            onPointerDown={e => beginDrag(e, node)}
-            onKeyDown={e => renamer.handleRowKeyDown(e, rowKey, true)}
-            onContextMenu={e => context(node, e, true, true, rowKey)}
+            data-clinsaber-drag={foreign ? undefined : ''}
+            onPointerDown={foreign ? undefined : e => beginDrag(e, node)}
+            onKeyDown={e => renamer.handleRowKeyDown(e, rowKey, !foreign)}
+            onContextMenu={e => foreign ? menu(e, [switchAction(group.id)]) : context(node, e, true, true, rowKey)}
             {...target(dest)}
-            title={[f.name, timeTip].filter(Boolean).join('\n')}
+            title={[f.name, f.relPath ? `${t('显式路径', 'Path')}: ${f.relPath}` : '', timeTip].filter(Boolean).join('\n')}
             onClick={e => {
               const onLabel = Boolean((e.target as HTMLElement | null)?.closest('[data-rename-label]'));
               const willToggle = !onLabel || !isOpen || isSelected || group.id !== projectId;
               if (renamer.handleRowClick(e, rowKey, {
-                canRename: true,
+                canRename: !foreign,
                 undoFirstClickToggle: willToggle ? () => setFolderState(p => ({ ...p, [f.id]: isOpen })) : undefined
               })) return;
               if (willToggle) setFolderState(p => ({ ...p, [f.id]: !isOpen }));
@@ -366,6 +419,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   }
 
   function rootRow(group: CatalogGroup) {
+    const foreign = isOtherProject(group.id);
     const dest = { area: tab, projectId: group.id, folderId: null };
     const isOpen = expanded(group.id);
     const isSelectedOverview = group.id === projectId && selected.kind === 'overview';
@@ -376,7 +430,7 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
     const shortTime = formatDirectoryTime(tMeta?.updated || tMeta?.created);
     return (
       <div key={group.id} className="directory-project">
-        {renamer.isEditing(rowKey) ? (
+        {!foreign && renamer.isEditing(rowKey) ? (
           <div className={'directory-entry directory-root is-renaming-row ' + (group.id === projectId ? 'current-project' : '')}>
             {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             <Folder size={15} />
@@ -393,22 +447,32 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
           <button
             className={'directory-entry directory-root ' + (hover === group.id ? 'drop-target ' : '') + (group.id === projectId ? 'current-project' : '')}
             aria-expanded={isOpen}
-            title={[group.name, timeTip].filter(Boolean).join('\n')}
+            title={[group.name, group.root?.relPath ? `${t('显式路径', 'Path')}: ${group.root.relPath}` : '', timeTip].filter(Boolean).join('\n')}
             {...target(dest)}
-            onKeyDown={e => renamer.handleRowKeyDown(e, rowKey, true)}
+            onKeyDown={e => renamer.handleRowKeyDown(e, rowKey, !foreign)}
             onClick={e => {
               const onLabel = Boolean((e.target as HTMLElement | null)?.closest('[data-rename-label]'));
               const willToggle = !onLabel || !isOpen || isSelectedOverview || group.id !== projectId;
               if (renamer.handleRowClick(e, rowKey, {
-                canRename: true,
+                canRename: !foreign,
                 undoFirstClickToggle: willToggle ? () => setRootState(p => ({ ...p, [rootKey(group.id)]: isOpen })) : undefined
               })) return;
               if (willToggle) setRootState(p => ({ ...p, [rootKey(group.id)]: !isOpen }));
               if (group.id === projectId) onPick({ kind: 'overview' });
             }}
-            onContextMenu={e => menu(e, [
-              { label: t('切换到此项目', 'Switch to this project'), icon: <Folder size={14} />, run: () => onProject(group.id) },
-              { label: t('创建课题副本', 'Duplicate project'), icon: menuIcons.duplicate, run: () => action({ action: 'duplicate', kind: 'project', id: group.id }) },
+            onContextMenu={e => menu(e, foreign ? [switchAction(group.id)] : [
+              ...((tab === 'document' || tab === 'analysis') ? [{
+                label: t('打开本地项目目录', 'Open local project folder'),
+                icon: <FolderOpen size={14} />,
+                run: () => revealLocalPath(group.id, '/folders/reveal', { area: tab, folderId: null })
+              }] : []),
+              ...(onRelocateProject ? [{
+                label: t('更改项目文件夹位置…', 'Change project folder…'),
+                icon: <FolderOpen size={14} />,
+                run: () => onRelocateProject(group.id)
+              }] : []),
+              switchAction(group.id),
+              { label: t('创建项目副本', 'Duplicate project'), icon: menuIcons.duplicate, run: () => action({ action: 'duplicate', kind: 'project', id: group.id }) },
               { label: t('新建子目录', 'New subfolder'), icon: <FolderPlus size={14} />, run: () => setEdit({ node, action: 'create', dest }) },
               { label: t('重命名项目', 'Rename project'), icon: menuIcons.rename, run: () => renamer.start(rowKey) }
             ])}
@@ -487,7 +551,8 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
   }
 
   function choices() {
-    return activeGroups.flatMap(g => [
+    const orderedGroups = activeGroups.filter(group => !isOtherProject(group.id)).sort((a, b) => (a.id === projectId ? -1 : b.id === projectId ? 1 : 0));
+    return orderedGroups.flatMap(g => [
       [g.id + '|', g.name + ' / ' + t('根目录', 'Root')],
       ...g.folders.filter(f => f.id !== edit?.node.id).map(f => [g.id + '|' + f.id, g.name + ' / ' + f.name])
     ]);
@@ -613,10 +678,46 @@ export default function Directory({ tab, catalog, projectId, open, selected, hig
             {builtinTools.map(item => nodeRow(item, 0))}
           </div>
         )}
-        <button className={'directory-entry ' + (selected.kind === 'all' ? 'selected' : '')} onClick={() => onPick({ kind: 'all' })}>
-          <Layers size={14} /><span>{t('跨课题总览', 'All Projects')}</span>
-        </button>
-        {projectGroups.map(rootRow)}
+        {isSingleProjectScopedTab ? (
+          <>
+            {currentProjectGroup && rootRow(currentProjectGroup)}
+            {otherProjectGroups.length > 0 && (
+              <div className="directory-other-projects-group">
+                <button
+                  type="button"
+                  className="directory-entry directory-scope-toggle"
+                  aria-expanded={showOtherProjects}
+                  title={showOtherProjects
+                    ? t('收起其他项目', 'Hide other projects')
+                    : t(`展开其他 ${otherProjectGroups.length} 个项目`, `Show other projects (${otherProjectGroups.length})`)}
+                  onClick={() => {
+                    setOtherProjectsByTab(prev => ({ ...prev, [tab]: !showOtherProjects }));
+                    if (selected.kind === 'all') onPick({ kind: 'overview' });
+                    else if (preview) onPick(selected);
+                  }}
+                >
+                  {showOtherProjects ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  <Layers size={15} /><span>{t('跨项目总览', 'All Projects')}</span>
+                </button>
+                {showOtherProjects && (
+                  <div className="directory-other-projects-tree">
+                    <button className={'directory-entry ' + (selected.kind === 'all' ? 'selected' : '')} onClick={() => onPick({ kind: 'all' })}>
+                      <List size={14} /><span>{t('全部项目资产', 'All project assets')}</span>
+                    </button>
+                    {otherProjectGroups.map(rootRow)}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <button className={'directory-entry ' + (selected.kind === 'all' ? 'selected' : '')} onClick={() => onPick({ kind: 'all' })}>
+              <Layers size={14} /><span>{t('跨项目总览', 'All Projects')}</span>
+            </button>
+            {projectGroups.map(rootRow)}
+          </>
+        )}
       </section>
 
       {edit && edit.action !== 'archive' && (

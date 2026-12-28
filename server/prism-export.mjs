@@ -3,6 +3,7 @@ import path from 'node:path';
 import Papa from 'papaparse';
 import { dataDir } from './store.mjs';
 import { owned, projectOf } from './projects.mjs';
+import { resolveAnalysisDiskDir } from './project-fs.mjs';
 
 function xmlEsc(value) {
   return String(value ?? '')
@@ -163,7 +164,7 @@ export function prismFilenameFor(analysis) {
 export function buildPrismPzfxForAnalysis(projectId, analysisId) {
   const analysis = owned('analysis', analysisId, projectId);
   const project = projectOf(projectId);
-  const runDir = path.join(dataDir, 'analyses', analysis.runId || analysis.id);
+  const runDir = resolveAnalysisDiskDir(analysis, projectId);
   const cohortRows = readCsvRows(runDir, 'cohort.csv');
   const derivedRows = readCsvRows(runDir, 'derived.csv');
   const summaryRows = (analysis.rows && analysis.rows.length) ? analysis.rows : readCsvRows(runDir, 'summary.csv');

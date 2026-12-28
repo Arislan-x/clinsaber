@@ -17,6 +17,12 @@ import { commitAssetVersion } from './vcs.mjs';
 import { PPTX_THEMES, buildSmartDeckSpecFromDocument, renderDeckSpecToBuffer } from './pptx-studio.mjs';
 import { assessDeliveryFreshness, enforceDeliveryFreshness } from './freshness.mjs';
 import { projectPolicy } from './checkpoints.mjs';
+import {
+  isEditableTextFormat,
+  resolveAnalysisArtifactPath,
+  resolveProjectFileDiskPath,
+  writeProjectFileBlob
+} from './project-fs.mjs';
 
 const blobDir = path.join(dataDir, 'documents');
 
@@ -171,7 +177,7 @@ function orderedDocumentReferences(doc) {
   return refPapers;
 }
 
-const protectedText = /`[^`\n]+`|【统计快照 · [^】\n]+】|https?:\/\/[^\s<>)\]]*[^\s<>.,;:!?)\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z]+(?:-[A-Za-z]+)*-?\d+(?:[.-][A-Za-z0-9]+)*|\[\d+(?:\s*[-–,]\s*\d+)*\]|\([^()\n]{1,80},\s*(?:18|19|20)\d{2}[a-z]?\)|(?<![A-Za-z0-9])[-+−]?(?:\d+(?:,\d{3})*(?:\.\d+)*|\.\d+)(?:[eE][-+]?\d+)?%?/gu;
+const protectedText = /`[^`\n]+`|【统计快照 · [^】\n]+】|https?:\/\/[^\s<>)\]}）”’》】、，。；：！？]*[^\s<>.,;:!?)\]}）”’》】、，。；：！？]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z]+(?:-[A-Za-z]+)*-?\d+(?:[.-][A-Za-z0-9]+)*|\[\d+(?:\s*[-–,]\s*\d+)*\]|\([^()\n]{1,80},\s*(?:18|19|20)\d{2}[a-z]?\)|(?<![A-Za-z0-9])[-+−]?(?:\d+(?:,\d{3})*(?:\.\d+)*|\.\d+)(?:[eE][-+]?\d+)?%?/gu;
 
 function normalizeProtectedFact(tok) {
   const s = String(tok || '');
@@ -276,7 +282,7 @@ async function callModelForTranslation(provider, { markdown, sourceLang, targetL
     ...(structured ? [
       'Translate each entry of the supplied JSON array of Markdown blocks in place. Each entry is one heading, paragraph, list item, or table cell that will be slotted directly back into the original document.',
       'Preserve inline Markdown emphasis (**bold** and *italic*) around the corresponding translated phrases.',
-      'Preserve every ⟦M0⟧ style placeholder verbatim (each placeholder in an entry must appear exactly once in that same translated entry; natural target-language word order within the entry is allowed, except if an entry starts with ⟦M0⟧ representing a statistical snapshot header, keep ⟦M0⟧ at the very start).',
+      'Preserve every ⟦M0⟧ style placeholder verbatim (each placeholder in an entry MUST appear exactly once in that same translated entry; natural target-language word order is encouraged — for example translate "⟦M0⟧ of ⟦M1⟧ reports" naturally as "⟦M1⟧ 份报告中的 ⟦M0⟧ 份" while keeping both placeholders; if an entry starts with ⟦M0⟧ representing a statistical snapshot header, keep ⟦M0⟧ at the very start).',
       'Return ONLY a valid JSON array of translated strings with the exact same length and order, with no Markdown code fences or extra commentary.',
       ...(extraInstruction ? [extraInstruction] : [])
     ] : [
@@ -385,23 +391,458 @@ function validateProtectedSegment(rawSegment, facts) {
   return { ok: true, normalized };
 }
 
+const DENSE_ABBREV_TAIL_RX =
+  /(?:^|[\s([{"'“‘])(?:Fig|Figs|Tab|Tabs|Table|Eq|Eqs|Ref|Refs|Supp|Suppl|et\s+al|al|vs|v|cf|e\.g|i\.e|etc|Dr|Drs|Prof|Profs|Mr|Mrs|Ms|No|Nos|Vol|Vols|Iss|pp|p|ca|approx|Dept|Univ|Inc|Ltd|Co|Corp|Jr|Sr|St|Mt|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.\s*$/i;
+const DENSE_INITIAL_TAIL_RX = /(?:^|[\s([{"'“‘])[A-Z]\.\s*$/;
+
+function hasBalancedInlineMarkdown(s) {
+  if (((s.match(/`/g) || []).length % 2) !== 0) return false;
+  if (((s.match(/\*\*/g) || []).length % 2) !== 0) return false;
+  const withoutBold = s.replace(/\*\*/g, '');
+  if (((withoutBold.match(/\*/g) || []).length % 2) !== 0) return false;
+  return true;
+}
+
+function splitBalancedMarkdownSentences(inlineMd, sourceLang = 'en-US') {
+  const text = String(inlineMd || '').trim();
+  if (!text) return [];
+  const locale = String(sourceLang || 'en').split('-')[0].toLowerCase() || 'en';
+  let rawParts;
+  try {
+    const seg = new Intl.Segmenter(locale, { granularity: 'sentence' });
+    rawParts = Array.from(seg.segment(text)).map(p => p.segment);
+  } catch {
+    rawParts = text.match(/[^。！？!?.;；\n]+[。！？!?.;；]?['"”’)\]]*\s*/g) || [text];
+  }
+  const merged = [];
+  for (const part of rawParts) {
+    if (!merged.length) {
+      merged.push(part);
+      continue;
+    }
+    const prev = merged[merged.length - 1];
+    const isFileExt = /\.$/.test(prev) && /^[a-z0-9]{1,5}\b/.test(part);
+    const hasSnapshotUnclosed = prev.includes('【统计快照 · ') && !prev.includes('】');
+    if (
+      !hasBalancedInlineMarkdown(prev) ||
+      hasSnapshotUnclosed ||
+      DENSE_ABBREV_TAIL_RX.test(prev) ||
+      DENSE_INITIAL_TAIL_RX.test(prev) ||
+      isFileExt ||
+      !/[\p{L}\p{N}]/u.test(prev) ||
+      !/[\p{L}\p{N}]/u.test(part)
+    ) {
+      merged[merged.length - 1] += part;
+    } else {
+      merged.push(part);
+    }
+  }
+  return merged.map(s => s.trim()).filter(Boolean);
+}
+
+function joinTranslatedSentences(parts, targetLang = 'zh-CN') {
+  const isCjkTarget = /^(?:zh|ja)/i.test(String(targetLang || ''));
+  if (!isCjkTarget) return parts.map(p => p.trim()).filter(Boolean).join(' ');
+  let out = '';
+  for (const raw of parts) {
+    const p = raw.trim();
+    if (!p) continue;
+    if (!out) {
+      out = p;
+      continue;
+    }
+    const needSpace = /[A-Za-z0-9]$/.test(out) && /^[A-Za-z0-9]/.test(p);
+    out += (needSpace ? ' ' : '') + p;
+  }
+  return out;
+}
+
+function maskProtectedFacts(text, pattern = protectedText) {
+  const facts = [];
+  const masked = text.replace(pattern, fact => {
+    const token = `⟦M${facts.length}⟧`;
+    facts.push({ token, fact });
+    return token;
+  });
+  return { masked, facts };
+}
+
+const STRUCTURAL_ONLY_PROTECTED_RX =
+  /`[^`\n]+`|【统计快照 · [^】\n]+】|https?:\/\/[^\s<>)\]}）”’》】、，。；：！？]*[^\s<>.,;:!?)\]}）”’》】、，。；：！？]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
+
+const SPELLED_NUMBER_WORDS_MAP = {
+  zero: '0', none: '0',
+  one: '1', single: '1', first: '1', january: '1',
+  two: '2', both: '2', pair: '2', second: '2', february: '2',
+  three: '3', third: '3', march: '3',
+  four: '4', fourth: '4', april: '4',
+  five: '5', fifth: '5', may: '5',
+  six: '6', sixth: '6', june: '6',
+  seven: '7', seventh: '7', july: '7',
+  eight: '8', eighth: '8', august: '8',
+  nine: '9', ninth: '9', september: '9',
+  ten: '10', tenth: '10', october: '10',
+  eleven: '11', eleventh: '11', november: '11',
+  twelve: '12', twelfth: '12', december: '12',
+  '零': '0', '无': '0',
+  '一': '1', '二': '2', '两': '2', '三': '3', '四': '4',
+  '五': '5', '六': '6', '七': '7', '八': '8', '九': '9', '十': '10',
+  '十一': '11', '十二': '12'
+};
+
+function spelledDigitsPresentInText(text) {
+  const present = new Set();
+  const s = String(text || '');
+  for (const [word, digit] of Object.entries(SPELLED_NUMBER_WORDS_MAP)) {
+    if (/^[a-z]+$/i.test(word)) {
+      if (new RegExp(`\\b${word}\\b`, 'i').test(s)) present.add(digit);
+    } else if (s.includes(word)) {
+      present.add(digit);
+    }
+  }
+  return present;
+}
+
+function diffProtectedFacts(originalText, candidateText, { allowTargetSpelledWords = false } = {}) {
+  const srcFacts = (String(originalText || '').match(protectedText) || []).map(normalizeProtectedFact);
+  const tgtFacts = (String(candidateText || '').match(protectedText) || []).map(normalizeProtectedFact);
+  const remainingSrc = [...srcFacts];
+  const extra = [];
+  for (const tf of tgtFacts) {
+    const idx = remainingSrc.indexOf(tf);
+    if (idx !== -1) {
+      remainingSrc.splice(idx, 1);
+    } else {
+      extra.push(tf);
+    }
+  }
+  const sourceSpelledDigits = spelledDigitsPresentInText(originalText);
+  const unexpectedExtra = extra.filter(tok => !sourceSpelledDigits.has(tok));
+  let unverifiedMissing = remainingSrc;
+  if (allowTargetSpelledWords && remainingSrc.length > 0) {
+    const targetSpelledDigits = spelledDigitsPresentInText(candidateText);
+    unverifiedMissing = remainingSrc.filter(tok => !targetSpelledDigits.has(tok));
+  }
+  return {
+    ok: unverifiedMissing.length === 0 && unexpectedExtra.length === 0,
+    missing: unverifiedMissing,
+    extra: unexpectedExtra
+  };
+}
+
+async function translateVerifiedUnmaskedUnit(provider, originalText, options) {
+  const text = String(originalText || '').trim();
+  if (!text) return text;
+  if (text.includes('\n')) {
+    const lines = text.split('\n');
+    const outLines = [];
+    for (const ln of lines) {
+      if (!ln.trim() || !/\p{L}/u.test(ln.replace(protectedText, ''))) {
+        outLines.push(ln);
+        continue;
+      }
+      const trLn = await translateVerifiedUnmaskedUnit(provider, ln, options);
+      if (!trLn) return null;
+      outLines.push(trLn);
+    }
+    return outLines.join('\n');
+  }
+
+  const { masked: structMasked, facts: structFacts } = maskProtectedFacts(text, STRUCTURAL_ONLY_PROTECTED_RX);
+  const baseHint =
+    'CONTEXT-VISIBLE FACT CHECK: Keep every Arabic numeral (including small integers like Stage 1 -> 阶段 1, 0 -> 0), decimal, percentage (e.g. 95%), ratio (e.g. 27/120), model/arm/figure identifier (e.g. Qwen3-8B, A0, F3, S15, step-0), and bracketed citation (e.g. [29]) verbatim in Arabic/Latin characters. Do NOT convert spelled-out number words (two/four/six/seven or 两/四/六/七) into digits or digits into words.';
+
+  const attemptOnce = async (extraHint, allowTargetSpelledWords = false) => {
+    const resp = await callModelForTranslation(provider, {
+      ...options,
+      markdown: JSON.stringify([structMasked]),
+      structured: true,
+      extraInstruction: extraHint ? `${baseHint}\n${extraHint}` : baseHint
+    });
+    const arr = parseTranslatedJsonArray(resp);
+    if (!Array.isArray(arr) || arr.length !== 1) return { ok: false };
+    const structCheck = validateProtectedSegment(arr[0], structFacts);
+    if (!structCheck.ok) return { ok: false };
+    const restored = structFacts.reduce(
+      (val, { token, fact }) => val.replace(token, () => fact),
+      structCheck.normalized.trim()
+    );
+    const diff = diffProtectedFacts(text, restored, { allowTargetSpelledWords });
+    return { ok: diff.ok, restored, diff };
+  };
+
+  let res = await attemptOnce('', false);
+  if (res.ok) return res.restored;
+
+  if (res.diff) {
+    const parts = [];
+    if (res.diff.missing.length) {
+      parts.push(`omitted required Arabic/Latin token(s): ${[...new Set(res.diff.missing)].join(', ')} (keep them as exact Arabic digits / Latin IDs, e.g. write "1" rather than "一")`);
+    }
+    if (res.diff.extra.length) {
+      parts.push(`introduced unexpected numeric/identifier token(s): ${[...new Set(res.diff.extra)].join(', ')}`);
+    }
+    res = await attemptOnce(
+      `CRITICAL RETRY: Your previous translation ${parts.join('; ')}. Output a JSON array of length 1 preserving every source number, percentage, ratio, citation, and identifier verbatim.`,
+      true
+    );
+    if (res.ok) return res.restored;
+  }
+  return null;
+}
+
+function splitBalancedClauses(text, maxFactsPerClause = 10) {
+  const s = String(text || '').trim();
+  if (!s) return [];
+
+  // Find all top-level punctuation break points (index inclusive of trailing punctuation)
+  const breaks = [];
+  let paren = 0;
+  let bracket = 0;
+  let inCode = false;
+  let inMath = false;
+  for (let i = 0; i < s.length - 1; i++) {
+    const ch = s[i];
+    if (ch === '`') { inCode = !inCode; continue; }
+    if (inCode) continue;
+    if (ch === '$') { inMath = !inMath; continue; }
+    if (inMath) continue;
+    if (ch === '(' || ch === '（') { paren++; continue; }
+    if (ch === ')' || ch === '）') { paren = Math.max(0, paren - 1); continue; }
+    if (ch === '[' || ch === '【') { bracket++; continue; }
+    if (ch === ']' || ch === '】') { bracket = Math.max(0, bracket - 1); continue; }
+    if (paren !== 0 || bracket !== 0) continue;
+
+    const nextCh = s[i + 1] || '';
+    const rest = s.slice(i + 1);
+    if (ch === ';' || ch === '；') {
+      breaks.push({ endIdx: i + 1, strong: true });
+    } else if ((ch === ':' && /\s/.test(nextCh)) || ch === '：') {
+      breaks.push({ endIdx: i + 1, strong: true });
+    } else if ((ch === ',' && /\s/.test(nextCh)) || ch === '，') {
+      const isStrongConj = /^\s*(?:whereas|while|whilst|although|though|yet|but|and\s+(?:on|in|across|under|at|for)|而|但|同时|且)\b/i.test(rest)
+        || /^\s*(?:而|但|同时|并且|且)/.test(rest);
+      breaks.push({ endIdx: i + 1, strong: isStrongConj });
+    }
+  }
+  if (!breaks.length) return [];
+
+  const isValidPiece = piece =>
+    Boolean(piece) &&
+    /\p{L}/u.test(piece.replace(protectedText, '')) &&
+    hasBalancedInlineMarkdown(piece) &&
+    !(piece.includes('【统计快照 · ') && !piece.includes('】'));
+
+  const sliceWithPredicate = useAllCommas => {
+    const pieces = [];
+    let cursor = 0;
+    for (const br of breaks) {
+      if (!useAllCommas && !br.strong) continue;
+      const candidate = s.slice(cursor, br.endIdx).trim();
+      const remainder = s.slice(br.endIdx).trim();
+      if (!isValidPiece(candidate) || !/\p{L}/u.test(remainder.replace(protectedText, ''))) {
+        continue;
+      }
+      if (useAllCommas && !br.strong) {
+        const candFacts = (candidate.match(protectedText) || []).length;
+        // Group small comma phrases together until reaching ~half of maxFactsPerClause
+        if (candFacts < Math.max(3, Math.floor(maxFactsPerClause / 2))) continue;
+      }
+      pieces.push(candidate);
+      cursor = br.endIdx;
+    }
+    const tail = s.slice(cursor).trim();
+    if (tail) {
+      if (pieces.length && !hasBalancedInlineMarkdown(tail)) {
+        pieces[pieces.length - 1] += ' ' + tail;
+      } else {
+        pieces.push(tail);
+      }
+    }
+    return pieces;
+  };
+
+  let clauses = sliceWithPredicate(false);
+  const stillTooDense =
+    clauses.length < 2 ||
+    clauses.some(c => (c.match(protectedText) || []).length > maxFactsPerClause);
+  if (stillTooDense) {
+    const finer = sliceWithPredicate(true);
+    if (finer.length > clauses.length) clauses = finer;
+  }
+  return clauses.length >= 2 ? clauses : [];
+}
+
+function ensureClauseTrailingPunctuation(translated, originalClause, isLast, targetLang) {
+  if (isLast) return translated;
+  const trimmedOrig = String(originalClause || '').trim();
+  const trimmedTr = String(translated || '').trim();
+  if (!trimmedTr) return trimmedTr;
+  if (/[,，;；:：.。!?！？—–-]$/.test(trimmedTr)) return trimmedTr;
+  const isCjk = /^(?:zh|ja)/i.test(String(targetLang || ''));
+  if (/[;；]$/.test(trimmedOrig)) return trimmedTr + (isCjk ? '；' : ';');
+  if (/[:：]$/.test(trimmedOrig)) return trimmedTr + (isCjk ? '：' : ':');
+  if (/[,，]$/.test(trimmedOrig)) return trimmedTr + (isCjk ? '，' : ',');
+  return trimmedTr;
+}
+
+async function translateSubunitsBatch(provider, subunits, options, allowClauseRescue = false) {
+  if (!Array.isArray(subunits) || subunits.length <= 1) return null;
+
+  const sentUnits = subunits.map(sent => {
+    const { masked, facts } = maskProtectedFacts(sent);
+    const translatable = /\p{L}/u.test(masked.replace(/⟦M\d+⟧|\*+/g, ''));
+    return { sent, masked, facts, translatable };
+  });
+
+  const toSendIndices = [];
+  const batchMasked = [];
+  sentUnits.forEach((u, idx) => {
+    if (u.translatable) {
+      toSendIndices.push(idx);
+      batchMasked.push(u.masked);
+    }
+  });
+  if (!batchMasked.length) return joinTranslatedSentences(subunits, options.targetLang);
+
+  const resp = await callModelForTranslation(provider, {
+    ...options,
+    markdown: JSON.stringify(batchMasked),
+    structured: true
+  });
+  const parsed = parseTranslatedJsonArray(resp);
+  if (!Array.isArray(parsed) || parsed.length !== batchMasked.length) {
+    return null;
+  }
+
+  const restoredSentences = sentUnits.map(u => u.sent);
+  for (let k = 0; k < toSendIndices.length; k++) {
+    const unitIdx = toSendIndices[k];
+    const unit = sentUnits[unitIdx];
+    const isLastUnit = unitIdx === sentUnits.length - 1;
+    let check = validateProtectedSegment(parsed[k], unit.facts);
+    if (!check.ok && unit.facts.length > 0) {
+      if (allowClauseRescue && unit.facts.length >= 6) {
+        const clauses = splitBalancedClauses(unit.sent, 8);
+        if (clauses.length >= 2) {
+          const clauseRestored = await translateSubunitsBatch(provider, clauses, options, false);
+          if (clauseRestored) {
+            restoredSentences[unitIdx] = ensureClauseTrailingPunctuation(
+              clauseRestored,
+              unit.sent,
+              isLastUnit,
+              options.targetLang
+            );
+            continue;
+          }
+        }
+      }
+      const reqList = unit.facts.map(f => f.token).join(', ');
+      const retryOne = await callModelForTranslation(provider, {
+        ...options,
+        markdown: JSON.stringify([unit.masked]),
+        structured: true,
+        extraInstruction: `CRITICAL: Output a JSON array of length 1 containing every one of these placeholders verbatim and exactly once: ${reqList}.`
+      });
+      const retryArr = parseTranslatedJsonArray(retryOne);
+      if (Array.isArray(retryArr) && retryArr.length === 1) {
+        check = validateProtectedSegment(retryArr[0], unit.facts);
+      }
+      if (!check.ok) {
+        const unmaskedVerified = await translateVerifiedUnmaskedUnit(provider, unit.sent, options);
+        if (unmaskedVerified) {
+          restoredSentences[unitIdx] = ensureClauseTrailingPunctuation(
+            unmaskedVerified,
+            unit.sent,
+            isLastUnit,
+            options.targetLang
+          );
+          continue;
+        }
+      }
+    }
+    if (!check.ok) return null;
+    const restoredRaw = unit.facts.reduce(
+      (val, { token, fact }) => val.replace(token, () => fact),
+      check.normalized.trim()
+    );
+    restoredSentences[unitIdx] = ensureClauseTrailingPunctuation(
+      restoredRaw,
+      unit.sent,
+      isLastUnit,
+      options.targetLang
+    );
+  }
+
+  return joinTranslatedSentences(restoredSentences, options.targetLang);
+}
+
+async function translateDenseBlockBySentences(provider, originalInlineMd, options) {
+  if (String(originalInlineMd || '').includes('\n')) {
+    const lines = String(originalInlineMd).split('\n');
+    const outLines = [];
+    for (const ln of lines) {
+      if (!ln.trim() || !/\p{L}/u.test(ln.replace(protectedText, ''))) {
+        outLines.push(ln);
+        continue;
+      }
+      const lineTranslated =
+        (await translateDenseBlockBySentences(provider, ln, options)) ||
+        (await translateVerifiedUnmaskedUnit(provider, ln, options));
+      if (!lineTranslated) return null;
+      outLines.push(lineTranslated);
+    }
+    return outLines.join('\n');
+  }
+  const sentences = splitBalancedMarkdownSentences(originalInlineMd, options.sourceLang);
+  if (sentences.length >= 2) {
+    // Proactively sub-shard any individual ultra-dense sentence (>= 12 anchors) at balanced clause boundaries
+    const expandedUnits = [];
+    for (const sent of sentences) {
+      const factCount = (sent.match(protectedText) || []).length;
+      if (factCount >= 12) {
+        const subClauses = splitBalancedClauses(sent, 10);
+        if (subClauses.length >= 2) {
+          expandedUnits.push(...subClauses);
+          continue;
+        }
+      }
+      expandedUnits.push(sent);
+    }
+    return translateSubunitsBatch(provider, expandedUnits, options, true);
+  }
+  const clauses = splitBalancedClauses(originalInlineMd, 10);
+  if (clauses.length >= 2) {
+    return translateSubunitsBatch(provider, clauses, options, false);
+  }
+  return null;
+}
+
 async function translateProtectedFragments(provider, source, options) {
   const fragments = [];
   const pending = [];
+  const densePending = [];
+  const DENSE_FACT_THRESHOLD = 9;
+
   const visit = (node, parentType = '') => {
     if (node.type === 'codeBlock') return node;
     if (node.type === 'heading' || node.type === 'paragraph') {
       if (!Array.isArray(node.content) || !node.content.length) return node;
       const inlineMd = inlineNodeToMarkdown(node);
       if (!inlineMd.trim()) return node;
-      const facts = [];
-      const masked = inlineMd.replace(protectedText, fact => {
-        const token = `⟦M${facts.length}⟧`;
-        facts.push({ token, fact });
-        return token;
-      });
+      const { masked, facts } = maskProtectedFacts(inlineMd);
       if (!/\p{L}/u.test(masked.replace(/⟦M\d+⟧|\*+/g, ''))) return node;
       const copy = { ...node, content: [...node.content] };
+      // Proactively shard paragraphs with >= 9 numeric/identifier placeholders
+      const canShardDense =
+        facts.length >= DENSE_FACT_THRESHOLD &&
+        (inlineMd.includes('\n') ||
+          splitBalancedMarkdownSentences(inlineMd, options.sourceLang).length >= 2 ||
+          splitBalancedClauses(inlineMd, 10).length >= 2);
+      if (canShardDense) {
+        densePending.push({ copy, blockType: node.type, parentType, originalInlineMd: inlineMd });
+        return copy;
+      }
       fragments.push(masked);
       pending.push({ copy, facts, blockType: node.type, parentType, originalInlineMd: inlineMd });
       return copy;
@@ -409,8 +850,36 @@ async function translateProtectedFragments(provider, source, options) {
     return node.content ? { ...node, content: node.content.map(child => visit(child, node.type)) } : node;
   };
   const content = visit(source);
+  if (!fragments.length && !densePending.length) return content;
+
+  const applyRestoredToCopy = (copy, restoredMd, blockType, parentType, originalInlineMd) => {
+    let cleaned = restoredMd.trim();
+    if (blockType === 'heading') {
+      cleaned = cleaned.replace(/^#{1,6}\s+/, '');
+    } else if (parentType === 'listItem' && !/^[-*+]\s+|^\d+[.)]\s+/.test(originalInlineMd)) {
+      cleaned = cleaned.replace(/^(?:[-*+]|\d+[.)])\s+/, '');
+    }
+    if (parentType === 'tableCell' || parentType === 'tableHeader') {
+      cleaned = cleaned.replace(/\r?\n+/g, ' ');
+    }
+    const parsedNodes = parseInlineMarks(cleaned);
+    copy.content = parsedNodes.length ? parsedNodes : [{ type: 'text', text: cleaned }];
+  };
+
+  // 1. Translate proactively sentence/clause-sharded dense paragraphs
+  for (const item of densePending) {
+    const restoredDense =
+      (await translateDenseBlockBySentences(provider, item.originalInlineMd, options)) ||
+      (await translateVerifiedUnmaskedUnit(provider, item.originalInlineMd, options));
+    if (!restoredDense) {
+      throw new Error('逐段译文改变了引文或统计占位符。');
+    }
+    applyRestoredToCopy(item.copy, restoredDense, item.blockType, item.parentType, item.originalInlineMd);
+  }
+
   if (!fragments.length) return content;
 
+  // 2. Translate regular blocks in batches
   const BATCH_SIZE = 16;
   const batches = [];
   for (let start = 0; start < fragments.length; start += BATCH_SIZE) {
@@ -439,35 +908,36 @@ async function translateProtectedFragments(provider, source, options) {
   for (const [i, item] of pending.entries()) {
     const { copy, facts, blockType, parentType, originalInlineMd } = item;
     let check = validateProtectedSegment(translatedAll[i], facts);
+    let rescuedText = null;
     if (!check.ok && facts.length > 0) {
-      // Single targeted block retry if a complex paragraph dropped or duplicated a placeholder
-      const requiredList = facts.map(f => f.token).join(', ');
-      const retryResp = await callModelForTranslation(provider, {
-        ...options,
-        markdown: JSON.stringify([fragments[i]]),
-        structured: true,
-        extraInstruction: `CRITICAL: Your output JSON array of length 1 MUST include every one of these placeholders exactly once: ${requiredList}.`
-      });
-      const retryArr = parseTranslatedJsonArray(retryResp);
-      if (Array.isArray(retryArr) && retryArr.length === 1) {
-        check = validateProtectedSegment(retryArr[0], facts);
+      // First try sentence/clause split rescue if the block contains multiple sentences/clauses
+      rescuedText = await translateDenseBlockBySentences(provider, originalInlineMd, options);
+      if (!rescuedText) {
+        const requiredList = facts.map(f => f.token).join(', ');
+        const retryResp = await callModelForTranslation(provider, {
+          ...options,
+          markdown: JSON.stringify([fragments[i]]),
+          structured: true,
+          extraInstruction: `CRITICAL: Your output JSON array of length 1 MUST include every one of these placeholders exactly once: ${requiredList}.`
+        });
+        const retryArr = parseTranslatedJsonArray(retryResp);
+        if (Array.isArray(retryArr) && retryArr.length === 1) {
+          check = validateProtectedSegment(retryArr[0], facts);
+        }
       }
+      if (!rescuedText && !check.ok) {
+        rescuedText = await translateVerifiedUnmaskedUnit(provider, originalInlineMd, options);
+      }
+    }
+    if (rescuedText) {
+      applyRestoredToCopy(copy, rescuedText, blockType, parentType, originalInlineMd);
+      continue;
     }
     if (!check.ok) {
       throw new Error(check.reason === 'empty' ? '模型漏译了一个文本片段。' : '逐段译文改变了引文或统计占位符。');
     }
-    let cleaned = check.normalized.trim();
-    if (blockType === 'heading') {
-      cleaned = cleaned.replace(/^#{1,6}\s+/, '');
-    } else if (parentType === 'listItem' && !/^[-*+]\s+|^\d+[.)]\s+/.test(originalInlineMd)) {
-      cleaned = cleaned.replace(/^(?:[-*+]|\d+[.)])\s+/, '');
-    }
-    if (parentType === 'tableCell' || parentType === 'tableHeader') {
-      cleaned = cleaned.replace(/\r?\n+/g, ' ');
-    }
-    const restoredMd = facts.reduce((value, { token, fact }) => value.replace(token, () => fact), cleaned);
-    const parsedNodes = parseInlineMarks(restoredMd);
-    copy.content = parsedNodes.length ? parsedNodes : [{ type: 'text', text: restoredMd }];
+    const restoredMd = facts.reduce((value, { token, fact }) => value.replace(token, () => fact), check.normalized);
+    applyRestoredToCopy(copy, restoredMd, blockType, parentType, originalInlineMd);
   }
   return content;
 }
@@ -686,15 +1156,19 @@ async function translateRealtimeIncremental({
         }
       }
       completedBlocks += blockIdxs.length;
+      saveDocBlockCache(docId, cache);
       emitProgress();
     }
   };
 
-  await Promise.all(
-    Array.from({ length: Math.min(WORKER_CONCURRENCY, chunks.length) }, () => runWorker())
-  );
+  try {
+    await Promise.all(
+      Array.from({ length: Math.min(WORKER_CONCURRENCY, chunks.length) }, () => runWorker())
+    );
+  } finally {
+    saveDocBlockCache(docId, cache);
+  }
 
-  saveDocBlockCache(docId, cache);
   return {
     translatedAst: { type: 'doc', content: resolvedNodes },
     cachedBlocks,
@@ -1148,8 +1622,8 @@ export function exportManuscriptHtml(docId, options = {}) {
     const a = linked.find(x => x.id === analysisId);
     if (!a) continue;
     const { rows, includeFigure } = analysisSummaryForExport(a);
-    const svgPath = path.join(dataDir, 'analyses', a.runId || analysisId, 'figure.svg');
-    const pngPath = path.join(dataDir, 'analyses', a.runId || analysisId, 'figure.png');
+    const svgPath = resolveAnalysisArtifactPath(a, 'figure.svg', projId);
+    const pngPath = resolveAnalysisArtifactPath(a, 'figure.png', projId);
     let figureMarkup = '';
     if (includeFigure && existsSync(svgPath)) {
       const b64 = readFileSync(svgPath).toString('base64');
@@ -1301,7 +1775,6 @@ export async function saveManuscriptAsProjectFile(projectId, docId, format = 'ht
     });
     const buffer = await renderDeckSpecToBuffer(spec, projectId);
     const safeTitle = existingTarget?.title || `${resolved.filenameBase}.pptx`;
-    writeFileSync(path.join(blobDir, fileId), buffer);
     put('pptx_deck_spec', fileId, spec, { actor, summary: `保存 PPTX 结构规范：${safeTitle}`, projectId });
     const saved = put('document_file', fileId, {
       ...(existingTarget || {}),
@@ -1314,6 +1787,7 @@ export async function saveManuscriptAsProjectFile(projectId, docId, format = 'ht
       deckTheme: spec.theme,
       canRestylePptx: true
     }, { actor, summary: `由${variantLabel}派生保存 PPTX 幻灯片：${safeTitle}`, projectId });
+    writeProjectFileBlob(projectId, saved, buffer);
     return { ...saved, ...warnExtra };
   }
 
@@ -1324,7 +1798,6 @@ export async function saveManuscriptAsProjectFile(projectId, docId, format = 'ht
     _freshnessOverrideReason: freshnessCheck.overridden ? freshnessCheck.staleReason : ''
   });
   const safeTitle = existingTarget?.title || `${resolved.filenameBase}.${ext}`;
-  writeFileSync(path.join(blobDir, fileId), buffer);
   const saved = put('document_file', fileId, {
     ...(existingTarget || {}),
     projectId,
@@ -1334,6 +1807,7 @@ export async function saveManuscriptAsProjectFile(projectId, docId, format = 'ht
     size: buffer.length,
     sourceDocumentId: doc.id
   }, { actor, summary: `由${variantLabel}派生保存 ${ext.toUpperCase()} 文件：${safeTitle}`, projectId });
+  writeProjectFileBlob(projectId, saved, buffer);
   return { ...saved, ...warnExtra };
 }
 
@@ -1384,8 +1858,6 @@ export async function createPptxAssetFile(projectId, { title, theme = 'nature_em
   }
   const buffer = await renderDeckSpecToBuffer(spec, projectId);
   const fileId = randomUUID();
-  mkdirSync(blobDir, { recursive: true });
-  writeFileSync(path.join(blobDir, fileId), buffer);
   put('pptx_deck_spec', fileId, spec, { actor, summary: `创建 PPTX 结构规范：${fullTitle}`, projectId });
   const saved = put('document_file', fileId, {
     projectId,
@@ -1397,6 +1869,7 @@ export async function createPptxAssetFile(projectId, { title, theme = 'nature_em
     deckTheme: spec.theme,
     canRestylePptx: true
   }, { actor, summary: `新建 PptxGenJS 多版式汇报幻灯片：${fullTitle}`, projectId });
+  writeProjectFileBlob(projectId, saved, buffer);
   return { ...saved, ...warnExtra };
 }
 
@@ -1428,8 +1901,6 @@ export async function buildCustomPptxAssetFile(projectId, input, actor = 'ai') {
   };
   const buffer = await renderDeckSpecToBuffer(spec, projectId);
   const fileId = input.overwriteFileId ? owned('document_file', input.overwriteFileId, projectId).id : randomUUID();
-  mkdirSync(blobDir, { recursive: true });
-  writeFileSync(path.join(blobDir, fileId), buffer);
   put('pptx_deck_spec', fileId, spec, { actor, summary: `AI 构建定制 PPTX 规范：${fullTitle}`, projectId });
   const saved = put('document_file', fileId, {
     projectId,
@@ -1440,6 +1911,7 @@ export async function buildCustomPptxAssetFile(projectId, input, actor = 'ai') {
     deckTheme: theme,
     canRestylePptx: true
   }, { actor, summary: `使用 PptxGenJS 定制多版式幻灯片：${fullTitle}（${spec.slides.length} 页）`, projectId });
+  writeProjectFileBlob(projectId, saved, buffer);
   return { ...saved, ...warnExtra };
 }
 
@@ -1464,15 +1936,15 @@ export async function updatePptxAssetTheme(projectId, fileId, themeId, actor = '
   }
 
   const buffer = await renderDeckSpecToBuffer(spec, projectId);
-  mkdirSync(blobDir, { recursive: true });
-  writeFileSync(path.join(blobDir, file.id), buffer);
   put('pptx_deck_spec', file.id, spec, { actor, summary: `切换 PPTX 主题至 ${themeId}`, projectId });
-  return put('document_file', file.id, {
+  const saved = put('document_file', file.id, {
     ...file,
     size: buffer.length,
     deckTheme: themeId,
     canRestylePptx: true
   }, { actor, summary: `切换 PPTX 配色主题（${PPTX_THEMES[themeId].nameZh}）：${file.title}`, projectId });
+  writeProjectFileBlob(projectId, saved, buffer);
+  return saved;
 }
 
 export function createTextOrHtmlAssetFile(projectId, { title, format = 'html', content = '', folderId = null }, actor = 'human') {
@@ -1507,31 +1979,31 @@ export function createTextOrHtmlAssetFile(projectId, { title, format = 'html', c
   const textBody = String(content || (cleanFmt === 'html' || cleanFmt === 'htm' ? defaultHtml : `# ${baseName}\n\n在此输入研究记录…\n`));
   const buf = Buffer.from(textBody, 'utf8');
   const fileId = randomUUID();
-  mkdirSync(blobDir, { recursive: true });
-  writeFileSync(path.join(blobDir, fileId), buf);
-  return put('document_file', fileId, {
+  const saved = put('document_file', fileId, {
     projectId,
     folderId: resolvedFolder,
     title: fullTitle,
     format: cleanFmt === 'htm' ? 'html' : cleanFmt,
     size: buf.length
   }, { actor, summary: `新建 ${cleanFmt.toUpperCase()} 文稿库资产：${fullTitle}`, projectId });
+  writeProjectFileBlob(projectId, saved, buf);
+  return saved;
 }
 
 export function updateTextOrHtmlAssetFile(projectId, fileId, textContent, actor = 'human') {
   projectOf(projectId);
   const file = owned('document_file', fileId, projectId);
-  if (!['html', 'htm', 'txt', 'md'].includes(file.format)) {
+  if (!isEditableTextFormat(file.format)) {
     throw new Error('当前文件为二进制归档格式，不支持纯文本源码直接覆盖。');
   }
   const buf = Buffer.from(String(textContent ?? ''), 'utf8');
   if (buf.length > 10 * 1024 * 1024) throw new Error('源码文本超过 10 MB 上限。');
-  mkdirSync(blobDir, { recursive: true });
-  writeFileSync(path.join(blobDir, file.id), buf);
-  return put('document_file', file.id, {
+  const saved = put('document_file', file.id, {
     ...file,
     size: buf.length
   }, { actor, summary: `更新 ${file.format.toUpperCase()} 源码文件：${file.title}`, projectId });
+  writeProjectFileBlob(projectId, saved, buf);
+  return saved;
 }
 
 function decodeXmlEntities(str) {
@@ -1936,8 +2408,8 @@ export async function convertFileToNativeDocument(projectId, fileId, { title, fo
   if (!['docx', 'md', 'txt'].includes(fmt)) {
     throw new Error(`仅支持将 Word (.docx)、Markdown (.md) 或纯文本 (.txt) 文件转化为站内原生研究文稿（当前格式：${fmt.toUpperCase()}）。`);
   }
-  const filePath = path.join(blobDir, file.id);
-  if (!existsSync(filePath)) throw new Error('文件原件不存在。');
+  const filePath = resolveProjectFileDiskPath(file, projectId);
+  if (!filePath || !existsSync(filePath)) throw new Error('文件原件不存在。');
   const buf = readFileSync(filePath);
 
   const content = fmt === 'docx'
@@ -2240,7 +2712,6 @@ export async function createOrEditOfficeAssetFile(projectId, {
     const fullTitle = `${rawBase}.docx`;
     const targetId = existing ? existing.id : randomUUID();
     const buffer = await buildDocxBufferFromMarkdown(rawBase, markdown);
-    writeFileSync(path.join(blobDir, targetId), buffer);
     const saved = put('document_file', targetId, {
       ...(existing || {}),
       projectId,
@@ -2253,6 +2724,7 @@ export async function createOrEditOfficeAssetFile(projectId, {
       summary: existing ? `AI 重写更新 DOCX 文件：${fullTitle}` : `AI 新建 DOCX 文件：${fullTitle}`,
       projectId
     });
+    writeProjectFileBlob(projectId, saved, buffer);
     return { file: saved, mode: existing ? 'rewrite_docx' : 'create_docx' };
   }
 
@@ -2270,8 +2742,8 @@ export async function createOrEditOfficeAssetFile(projectId, {
     throw new Error('append_markdown 追加段落仅支持 DOCX 文件；对 PPTX 请使用 replacements 原位改字或 presentation_build 增减幻灯片。');
   }
 
-  const filePath = path.join(blobDir, existing.id);
-  if (!existsSync(filePath)) throw new Error('文件原件不存在。');
+  const filePath = resolveProjectFileDiskPath(existing, projectId);
+  if (!filePath || !existsSync(filePath)) throw new Error('文件原件不存在。');
   const zip = await JSZip.loadAsync(readFileSync(filePath));
   const totalCounts = (replacements || []).map(() => 0);
 
@@ -2344,7 +2816,6 @@ export async function createOrEditOfficeAssetFile(projectId, {
   const nextTitle = title
     ? `${String(title).trim().replace(new RegExp(`\\.${existing.format}$`, 'i'), '')}.${existing.format}`
     : existing.title;
-  writeFileSync(filePath, outBuf);
   const saved = put('document_file', existing.id, {
     ...existing,
     title: nextTitle,
@@ -2354,6 +2825,7 @@ export async function createOrEditOfficeAssetFile(projectId, {
     summary: `AI 原包修订 ${existing.format.toUpperCase()} 文件：${nextTitle}`,
     projectId
   });
+  writeProjectFileBlob(projectId, saved, outBuf);
 
   return {
     file: saved,

@@ -9,6 +9,7 @@ import { assertKnownPatientUnits, auditPatientUnits, isMaterializingAnalysis, re
 import { generalFigureStyle, groupFigureStyle, normalizeFigureOptions, withPlotDevices, withoutPlotDevices } from './figure-style.mjs';
 import { reevaluateDormantSparks, registerOrUpdateSparkFromAnalysis } from './sparks.mjs';
 import { assertRSourceSafe, sanitizedEnv } from './r-audit.mjs';
+import { syncProjectExplicitFilesystem } from './project-fs.mjs';
 
 export { selectCohort };
 export const presets = {
@@ -208,6 +209,7 @@ export async function runAnalysis({ type = 'baseline', projectId = defaultProjec
     }
     const hasDerivedCsv = existsSync(path.join(directory, 'derived.csv'));
     record = put('analysis', id, { ...record, status: 'complete', rows: results, output, pValue: Number.isFinite(pValue) ? pValue : null, pValueMeta, chart: existsSync(path.join(directory, 'figure.svg')), hasDerivedCsv, syncError: undefined, finished: new Date().toISOString() }, { actor, summary: '完成' + record.name, projectId });
+    syncProjectExplicitFilesystem(projectId, { scanDisk: false });
     await refreshAnalysisTables(projectId, record);
     try {
       registerOrUpdateSparkFromAnalysis(record, actor, {
@@ -298,6 +300,7 @@ export async function rerunAnalysis(projectId, id, overrides = {}, actor = 'huma
 }
 
 let syncing = false;
+export function analysisBusy() { return syncing || running.size > 0; }
 export async function synchronizeAnalyses() {
   if (syncing) return;
   syncing = true;

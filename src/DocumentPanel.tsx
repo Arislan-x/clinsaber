@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent, Node, mergeAttributes, type Editor, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold, Italic, Heading2, List, Download, Check, Clock, Copy, RotateCcw, BookOpen, RefreshCw, Code2, Table2, AlertTriangle, ShieldCheck, LoaderCircle, GitBranch, Languages, ArrowLeftRight, Sparkles, X } from 'lucide-react';
@@ -7,6 +7,7 @@ import { api, apiRequest, downloadFile } from './api';
 import GitVersionModal from './GitVersionModal';
 import { useStaleDelivery, type StaleOverride } from './StaleDeliveryDialog';
 import { formatCompactTime, formatTimeTooltip, formatUpdatedLabel, useI18n } from './i18n';
+import { useDesktopDraft } from './DesktopControls';
 import { InlineEditableTitle } from './Interactions';
 import {
   alignSentenceSpans,
@@ -811,7 +812,16 @@ type AssistRectOverlay = {
   role: 'self' | 'peer' | 'hover';
 };
 
-function measureDomBlockInCanvas(ed: Editor, blockPos: number, canvasRect: DOMRect, pmEl: Element): { top: number; left: number; width: number; height: number } | null {
+function paperScale(element: Element) {
+  return Number(getComputedStyle(element).getPropertyValue('--paper-scale')) || 1;
+}
+
+// DOM rects include the screen transform, while editor overlays use layout pixels.
+function layoutRect(rect: DOMRect, scale: number) {
+  return scale === 1 ? rect : new DOMRect(rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale);
+}
+
+function measureDomBlockInCanvas(ed: Editor, blockPos: number, canvasRect: DOMRect, pmEl: Element, scale: number): { top: number; left: number; width: number; height: number } | null {
   try {
     let el = ed.view.nodeDOM(blockPos) as HTMLElement | null;
     if (!el || !(el instanceof HTMLElement)) {
@@ -826,15 +836,28 @@ function measureDomBlockInCanvas(ed: Editor, blockPos: number, canvasRect: DOMRe
       }
     }
     if (!el || !pmEl.contains(el)) return null;
-    const r = el.getBoundingClientRect();
+    const r = layoutRect(el.getBoundingClientRect(), scale);
     if (r.width <= 0 || r.height <= 0) return null;
     const isCell = el.tagName === 'TD' || el.tagName === 'TH';
-    const padX = isCell ? 2 : 7;
-    const padY = isCell ? 1 : 3;
+    const padX = isCell ? 3 : 9;
+    const padY = isCell ? 2 : 6;
+    let rawLeft = r.left - padX;
+    let rawRight = r.right + padX;
+    const tableWrap = el.closest('.manuscript-table-wrap');
+    if (tableWrap instanceof HTMLElement) {
+      const wr = layoutRect(tableWrap.getBoundingClientRect(), scale);
+      rawLeft = Math.max(rawLeft, wr.left);
+      rawRight = Math.min(rawRight, wr.right);
+    }
+    const minCanvasLeft = canvasRect.left - 12;
+    const maxCanvasRight = canvasRect.right + 12;
+    rawLeft = Math.max(rawLeft, minCanvasLeft);
+    rawRight = Math.min(rawRight, maxCanvasRight);
+    if (rawRight - rawLeft <= 2) return null;
     return {
       top: Math.round(r.top - canvasRect.top - padY),
-      left: Math.round(r.left - canvasRect.left - padX),
-      width: Math.round(r.width + padX * 2),
+      left: Math.round(rawLeft - canvasRect.left),
+      width: Math.round(rawRight - rawLeft),
       height: Math.round(r.height + padY * 2)
     };
   } catch {
@@ -906,7 +929,8 @@ function EditorZoneCanvas({
           setFallbackSentRects([]);
           return;
         }
-        const canvasRect = canvas.getBoundingClientRect();
+        const scale = paperScale(canvas);
+        const canvasRect = layoutRect(canvas.getBoundingClientRect(), scale);
         if (canvasRect.width <= 0) return;
         const children = Array.from(pm.children) as HTMLElement[];
         const nextBoxes: Array<{ top: number; height: number }> = [];
@@ -921,8 +945,8 @@ function EditorZoneCanvas({
                 startEl = children[i - 1];
               }
             }
-            const sRect = startEl.getBoundingClientRect();
-            const eRect = cur.getBoundingClientRect();
+            const sRect = layoutRect(startEl.getBoundingClientRect(), scale);
+            const eRect = layoutRect(cur.getBoundingClientRect(), scale);
             nextBoxes.push({
               top: Math.max(0, Math.round(sRect.top - canvasRect.top - 8)),
               height: Math.max(24, Math.round(eRect.bottom - sRect.top + 16))
@@ -937,7 +961,7 @@ function EditorZoneCanvas({
 
         const nextAssist: AssistBlockOverlay[] = [];
         if (cursorAssist) {
-          const m = measureDomBlockInCanvas(editor, cursorAssist.target.blockPos, canvasRect, pm);
+          const m = measureDomBlockInCanvas(editor, cursorAssist.target.blockPos, canvasRect, pm, scale);
           if (m) {
             nextAssist.push({
               ...m,
@@ -947,7 +971,7 @@ function EditorZoneCanvas({
           }
         }
         if (hoverAssist && (!cursorAssist || hoverAssist.target.blockPos !== cursorAssist.target.blockPos)) {
-          const m = measureDomBlockInCanvas(editor, hoverAssist.target.blockPos, canvasRect, pm);
+          const m = measureDomBlockInCanvas(editor, hoverAssist.target.blockPos, canvasRect, pm, scale);
           if (m) {
             nextAssist.push({
               ...m,
@@ -975,15 +999,23 @@ function EditorZoneCanvas({
           const pushRangeRects = (t: PaneHighlightTarget, role: 'self' | 'peer' | 'hover') => {
             const r = pmRangeToDomRange(editor, t.pmFrom, t.pmTo);
             if (!r) return;
-            for (const cr of Array.from(r.getClientRects())) {
+            const startEl = r.startContainer instanceof HTMLElement ? r.startContainer : r.startContainer.parentElement;
+            const tableWrap = startEl?.closest('.manuscript-table-wrap');
+            const wr = tableWrap instanceof HTMLElement ? layoutRect(tableWrap.getBoundingClientRect(), scale) : null;
+            for (const rect of Array.from(r.getClientRects())) {
+              const cr = layoutRect(rect, scale);
               if (cr.width > 0 && cr.height > 0) {
-                rects.push({
-                  top: Math.round(cr.top - canvasRect.top),
-                  left: Math.round(cr.left - canvasRect.left),
-                  width: Math.round(cr.width),
-                  height: Math.round(cr.height),
-                  role
-                });
+                const clampedLeft = Math.max(cr.left, wr ? wr.left : canvasRect.left - 8, canvasRect.left - 8);
+                const clampedRight = Math.min(cr.right, wr ? wr.right : canvasRect.right + 8, canvasRect.right + 8);
+                if (clampedRight - clampedLeft > 1) {
+                  rects.push({
+                    top: Math.round(cr.top - canvasRect.top),
+                    left: Math.round(clampedLeft - canvasRect.left),
+                    width: Math.round(clampedRight - clampedLeft),
+                    height: Math.round(cr.height),
+                    role
+                  });
+                }
               }
             }
           };
@@ -999,11 +1031,13 @@ function EditorZoneCanvas({
     editor.on('transaction', measure);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     ro?.observe(canvas);
+    canvas.addEventListener('scroll', measure, { capture: true, passive: true });
     window.addEventListener('resize', measure);
     return () => {
       cancelAnimationFrame(raf);
       editor.off('transaction', measure);
       ro?.disconnect();
+      canvas.removeEventListener('scroll', measure, { capture: true });
       window.removeEventListener('resize', measure);
     };
   }, [
@@ -1131,6 +1165,7 @@ function normalizeDocContent(docContent: JSONContent): JSONContent {
 
 export default function DocumentPanel({
   document,
+  workspaceFullscreen,
   papers,
   analyses,
   scope,
@@ -1147,6 +1182,7 @@ export default function DocumentPanel({
   onError
 }: {
   document: Manuscript;
+  workspaceFullscreen: boolean;
   papers: Paper[];
   analyses: Analysis[];
   scope: string;
@@ -1170,6 +1206,7 @@ export default function DocumentPanel({
   const autoTranslation = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  useDesktopDraft(dirty || saving);
   const [lastSavedAt, setLastSavedAt] = useState(document.updated);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -1208,6 +1245,15 @@ export default function DocumentPanel({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const primaryScrollerRef = useRef<HTMLDivElement | null>(null);
   const companionScrollerRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const chromeRef = useRef<HTMLDivElement | null>(null);
+  const [chromeHeightPx, setChromeHeightPx] = useState<number>(0);
+  const [chromeCollapsed, setChromeCollapsed] = useState<boolean>(false);
+  const [chromePeek, setChromePeek] = useState<boolean>(false);
+  const chromeHoveredRef = useRef<boolean>(false);
+  const chromeRevealTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chromeEpochRef = useRef<number>(0);
+  const chromeSpacerTransitionUntilRef = useRef<number>(0);
   const alignFlashTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastKeystrokeAtRef = useRef<number>(0);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1422,7 +1468,7 @@ export default function DocumentPanel({
       if (peerScroller && getComputedStyle(peerScroller).overflowY !== 'visible') {
         const oldLead = peerSide === 'primary' ? primaryLeadPx : companionLeadPx;
         const oldScroll = peerScroller.scrollTop;
-        const screenDiff = selfTop - peerTop;
+        const screenDiff = (selfTop - peerTop) / paperScale(peerScroller);
         const desiredNetShift = (oldLead - oldScroll) + screenDiff;
         const setPeerLead = peerSide === 'primary' ? setPrimaryLeadPx : setCompanionLeadPx;
 
@@ -1439,7 +1485,7 @@ export default function DocumentPanel({
       } else if (stageRef.current) {
         const stageRect = stageRef.current.getBoundingClientRect();
         const targetY = stageRect.top + stageRect.height * 0.36;
-        stageRef.current.scrollBy({ top: peerTop - targetY, behavior: 'smooth' });
+        stageRef.current.scrollBy({ top: (peerTop - targetY) / paperScale(stageRef.current), behavior: 'smooth' });
       }
 
       clearTimeout(alignFlashTimerRef.current);
@@ -1466,7 +1512,7 @@ export default function DocumentPanel({
         const stageRect = scroller.getBoundingClientRect();
         if (coords.top < stageRect.top + 56 || coords.bottom > stageRect.bottom - 56) {
           const targetCenter = stageRect.top + stageRect.height * 0.38;
-          scroller.scrollBy({ top: coords.top - targetCenter, behavior: 'smooth' });
+          scroller.scrollBy({ top: (coords.top - targetCenter) / paperScale(scroller), behavior: 'smooth' });
         }
       } catch {
         // Ignore if view coordinates are momentarily unavailable.
@@ -1621,6 +1667,17 @@ export default function DocumentPanel({
   }, [document.id, bilingualOpen]);
 
   useEffect(() => {
+    if (chromeRevealTimerRef.current !== undefined) {
+      clearTimeout(chromeRevealTimerRef.current);
+      chromeRevealTimerRef.current = undefined;
+    }
+    chromeHoveredRef.current = false;
+    chromeEpochRef.current += 1;
+    setChromeCollapsed(false);
+    setChromePeek(false);
+  }, [document.id]);
+
+  useEffect(() => {
     syncedPrimaryBlockSigsRef.current = new Set(extractTopBlockSignatures(normalizedDocContent).filter(Boolean));
     syncedCompanionBlockSigsRef.current = new Set(extractTopBlockSignatures(initialCompanionDoc).filter(Boolean));
     setDirtyPrimaryBlocks(new Set());
@@ -1631,6 +1688,7 @@ export default function DocumentPanel({
     clearTimeout(hoverTimerRef.current);
     clearTimeout(alignFlashTimerRef.current);
     clearTimeout(blockSyncedFlashTimerRef.current);
+    clearTimeout(chromeRevealTimerRef.current);
     const cssHighlights = (window.CSS as unknown as {
       highlights?: { delete(k: string): void };
     })?.highlights;
@@ -1856,6 +1914,49 @@ export default function DocumentPanel({
     normalizedDocContent?.content?.some(n => n.type === 'table') ||
     (bilingualOpen && /\n\|[\s:-]+\|/.test(secondaryDraft))
   );
+  const normalWidths = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const viewport = stage?.parentElement;
+    const sheet = stage?.querySelector<HTMLElement>('.paper-sheet');
+    if (!stage || !viewport || !sheet) return;
+
+    // Keep the original line measure. Observe the unscaled parent so magnification
+    // cannot feed back into its own measurement when the directory is resized.
+    const layout = bilingualOpen ? 'split' : hasTable ? 'table' : 'text';
+    const measure = () => {
+      const available = viewport.clientWidth;
+      if (!available) return;
+      if (!workspaceFullscreen) {
+        normalWidths.current.set(layout, bilingualOpen ? available : sheet.getBoundingClientRect().width);
+        return;
+      }
+
+      const normal = normalWidths.current.get(layout);
+      let scale: number;
+      if (bilingualOpen) {
+        // A stacked mobile layout is not a usable two-column reference width.
+        scale = available / (normal && normal > 680 ? normal : 1440);
+      } else {
+        const style = getComputedStyle(stage);
+        const gutters = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 16;
+        const width = normal || parseFloat(getComputedStyle(sheet).maxWidth);
+        stage.style.setProperty('--paper-width', width + 'px');
+        scale = 1 + 0.75 * (available / (width + gutters) - 1);
+      }
+      stage.style.setProperty('--paper-scale', String(Math.max(1, Math.min(2, scale))));
+    };
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(viewport);
+    if (!workspaceFullscreen) observer?.observe(sheet);
+    return () => {
+      observer?.disconnect();
+      stage.style.removeProperty('--paper-scale');
+      stage.style.removeProperty('--paper-width');
+    };
+  }, [workspaceFullscreen, bilingualOpen, hasTable]);
+
   const canTranslate = modelConfigured || primaryLang === secondaryLang;
   const activeFormatEditor = bilingualOpen && activePane === 'companion' ? companionEditor : editor;
   const primaryToolbarLocked = translating && translatingDir !== 'primary_to_secondary';
@@ -2339,6 +2440,196 @@ export default function DocumentPanel({
     </>
   ) : null;
 
+  const hasSharedStage = Boolean(bilingualOpen && sharedLineageAndReferences);
+  const chromeStateRef = useRef({
+    collapsed: chromeCollapsed,
+    peek: chromePeek,
+    height: chromeHeightPx,
+    citations,
+    conflict,
+    hasSharedStage
+  });
+  chromeStateRef.current = {
+    collapsed: chromeCollapsed,
+    peek: chromePeek,
+    height: chromeHeightPx,
+    citations,
+    conflict,
+    hasSharedStage
+  };
+
+  function hasFocusedControlInChrome(): boolean {
+    const root = chromeRef.current;
+    if (!root || typeof window === 'undefined') return false;
+    const active = window.document.activeElement;
+    if (!active || !root.contains(active)) return false;
+    const tag = active.tagName;
+    return tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+
+  function cancelPendingChromeReveal() {
+    if (chromeRevealTimerRef.current !== undefined) {
+      clearTimeout(chromeRevealTimerRef.current);
+      chromeRevealTimerRef.current = undefined;
+    }
+  }
+
+  function revealChromePeekNow() {
+    cancelPendingChromeReveal();
+    if (chromeStateRef.current.collapsed && !chromeStateRef.current.peek) {
+      chromeEpochRef.current += 1;
+      setChromePeek(true);
+    }
+  }
+
+  function scheduleRevealChromePeek(delayMs = 170) {
+    if (!chromeStateRef.current.collapsed || chromeStateRef.current.peek) return;
+    if (chromeRevealTimerRef.current !== undefined) return;
+    chromeRevealTimerRef.current = setTimeout(() => {
+      chromeRevealTimerRef.current = undefined;
+      if (chromeStateRef.current.collapsed && !chromeStateRef.current.peek) {
+        chromeEpochRef.current += 1;
+        setChromePeek(true);
+      }
+    }, delayMs);
+  }
+
+  useLayoutEffect(() => {
+    const el = chromeRef.current;
+    if (!el) return;
+    const measureChrome = () => {
+      const h = Math.round(el.offsetHeight);
+      if (h > 0) {
+        setChromeHeightPx(prev => (prev === h ? prev : h));
+      }
+    };
+    measureChrome();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureChrome) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', measureChrome);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measureChrome);
+    };
+  }, [document.id, bilingualOpen, citations, conflict]);
+
+  useEffect(() => {
+    if (conflict) {
+      cancelPendingChromeReveal();
+      chromeEpochRef.current += 1;
+      setChromeCollapsed(false);
+      setChromePeek(false);
+    }
+  }, [conflict]);
+
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    const lastTopMap = new WeakMap<HTMLElement, number>();
+    const runMap = new WeakMap<HTMLElement, { down: number; up: number; epoch: number }>();
+
+    const onStageScrollCapture = (ev: Event) => {
+      if (typeof window !== 'undefined') {
+        if (window.innerWidth <= 760) return;
+        if (window.matchMedia?.('(any-hover: none)').matches) return;
+      }
+      const target = ev.target;
+      if (
+        !(target instanceof HTMLElement) ||
+        (target !== stageRef.current &&
+          target !== primaryScrollerRef.current &&
+          target !== companionScrollerRef.current)
+      ) {
+        return;
+      }
+
+      const curTop = target.scrollTop;
+      const prevTop = lastTopMap.get(target) ?? curTop;
+      lastTopMap.set(target, curTop);
+      const dy = curTop - prevTop;
+      if (Math.abs(dy) < 0.5) return;
+
+      const curEpoch = chromeEpochRef.current;
+      const rawRun = runMap.get(target);
+      const prevRun = rawRun && rawRun.epoch === curEpoch ? rawRun : { down: 0, up: 0, epoch: curEpoch };
+      const state = chromeStateRef.current;
+
+      if (dy > 0) {
+        const nextDown = prevRun.down + dy;
+        runMap.set(target, { down: nextDown, up: 0, epoch: curEpoch });
+        if (!state.collapsed) {
+          if (Date.now() < chromeSpacerTransitionUntilRef.current) return;
+          if (state.conflict || state.citations || chromeHoveredRef.current || hasFocusedControlInChrome()) return;
+          const targetOverflow = target.scrollHeight - target.clientHeight;
+          const stageOverflow = (stageRef.current?.scrollHeight ?? 0) - (stageRef.current?.clientHeight ?? 0);
+          if (targetOverflow <= 72 && stageOverflow <= 72) return;
+          if (curTop >= 56 && nextDown >= 48) {
+            cancelPendingChromeReveal();
+            chromeEpochRef.current += 1;
+            chromeSpacerTransitionUntilRef.current = Date.now() + 560;
+            setChromeCollapsed(true);
+            setChromePeek(false);
+          }
+        } else if (state.peek && nextDown >= 48 && !state.conflict) {
+          const active = typeof window !== 'undefined' ? window.document.activeElement : null;
+          const editingTitleInput = active instanceof HTMLInputElement && active.type === 'text' && Boolean(chromeRef.current?.contains(active));
+          if (!editingTitleInput) {
+            if (active instanceof HTMLSelectElement && chromeRef.current?.contains(active)) {
+              active.blur();
+            }
+            if (state.citations) {
+              setCitations(false);
+            }
+            cancelPendingChromeReveal();
+            chromeHoveredRef.current = false;
+            chromeEpochRef.current += 1;
+            setChromePeek(false);
+          }
+        }
+      } else {
+        const nextUp = prevRun.up + (-dy);
+        runMap.set(target, { down: 0, up: nextUp, epoch: curEpoch });
+        if (state.collapsed) {
+          if (Date.now() < chromeSpacerTransitionUntilRef.current) return;
+          const stageTop = stageRef.current?.scrollTop ?? 0;
+          const priTop = primaryScrollerRef.current?.scrollTop ?? 0;
+          const secTop = companionScrollerRef.current?.scrollTop ?? 0;
+          if (stageTop <= 10 && priTop <= 10 && secTop <= 10 && (nextUp >= 12 || curTop <= 2)) {
+            cancelPendingChromeReveal();
+            chromeEpochRef.current += 1;
+            chromeSpacerTransitionUntilRef.current = Date.now() + 560;
+            setChromeCollapsed(false);
+            setChromePeek(false);
+          }
+        }
+      }
+    };
+
+    const onStageWheel = (ev: WheelEvent) => {
+      if (!chromeStateRef.current.collapsed) return;
+      if (Date.now() < chromeSpacerTransitionUntilRef.current) return;
+      if (ev.deltaY < -12) {
+        const stageTop = stageRef.current?.scrollTop ?? 0;
+        const priTop = primaryScrollerRef.current?.scrollTop ?? 0;
+        const secTop = companionScrollerRef.current?.scrollTop ?? 0;
+        if (stageTop <= 10 && priTop <= 10 && secTop <= 10) {
+          cancelPendingChromeReveal();
+          chromeEpochRef.current += 1;
+          chromeSpacerTransitionUntilRef.current = Date.now() + 560;
+          setChromeCollapsed(false);
+          setChromePeek(false);
+        }
+      }
+    };
+
+    stageEl.addEventListener('scroll', onStageScrollCapture, { capture: true, passive: true });
+    stageEl.addEventListener('wheel', onStageWheel, { passive: true });
+    return () => {
+      stageEl.removeEventListener('scroll', onStageScrollCapture, { capture: true });
+      stageEl.removeEventListener('wheel', onStageWheel);
+    };
+  }, [document.id]);
+
   const initialCreatedAt = gitInfo?.commits?.length ? gitInfo.commits[gitInfo.commits.length - 1]?.created : undefined;
   const effectiveUpdatedAt = lastSavedAt || gitInfo?.commits?.[0]?.created;
   const docTimeTooltip = formatTimeTooltip({ updated: effectiveUpdatedAt, created: initialCreatedAt }, lang);
@@ -2353,15 +2644,85 @@ export default function DocumentPanel({
     [secondaryDraft]
   );
 
+  const chromeMeasured = chromeHeightPx > 0;
+
   return (
-    <div className="document-panel">
+    <div
+      ref={panelRef}
+      className={
+        'document-panel' +
+        (chromeMeasured ? ' has-measured-chrome' : '') +
+        (chromeCollapsed ? ' is-chrome-collapsed' : '') +
+        (chromeCollapsed && chromePeek ? ' is-chrome-peek' : '')
+      }
+      onMouseMove={e => {
+        if (!chromeStateRef.current.collapsed || chromeStateRef.current.peek) return;
+        if (e.buttons !== 0) {
+          cancelPendingChromeReveal();
+          return;
+        }
+        const panelTop = panelRef.current?.getBoundingClientRect().top ?? 0;
+        const offsetFromTop = e.clientY - panelTop;
+        const triggerBand = 16;
+        if (offsetFromTop <= triggerBand) {
+          scheduleRevealChromePeek(170);
+        } else if (offsetFromTop > triggerBand + 8) {
+          cancelPendingChromeReveal();
+        }
+      }}
+      onMouseLeave={() => {
+        cancelPendingChromeReveal();
+      }}
+    >
+      <div
+        className="doc-chrome-spacer"
+        style={chromeMeasured ? { height: `${chromeCollapsed ? 0 : chromeHeightPx}px` } : undefined}
+        aria-hidden="true"
+      />
+      {chromeCollapsed && !chromePeek && (
+        <div
+          className="doc-chrome-top-sensor"
+          aria-hidden="true"
+          onMouseEnter={e => {
+            if (e.buttons === 0) scheduleRevealChromePeek(170);
+          }}
+          onMouseMove={e => {
+            if (e.buttons === 0) scheduleRevealChromePeek(170);
+          }}
+          onMouseLeave={() => {
+            cancelPendingChromeReveal();
+          }}
+        >
+          <span className="doc-chrome-peek-pill" />
+        </div>
+      )}
+      <div
+        ref={chromeRef}
+        className="doc-top-chrome"
+        onMouseEnter={() => {
+          chromeHoveredRef.current = true;
+        }}
+        onMouseLeave={() => {
+          chromeHoveredRef.current = false;
+        }}
+        onFocusCapture={() => {
+          if (chromeStateRef.current.collapsed && !chromeStateRef.current.peek) {
+            revealChromePeekNow();
+          }
+        }}
+      >
       <div className="panel-heading">
         <div>
           <div className="eyebrow eyebrow-with-meta">
             <span>
-              {t('原生研究文稿 · 1:1 主副双语 · Git 与图表血缘', 'Native Research Manuscript · 1:1 Primary & Secondary · Git & Lineage')}
+              {t('原生研究文稿 (.csmd) · 1:1 主副双语 · Git 与图表血缘', 'Native Research Manuscript (.csmd) · 1:1 Primary & Secondary · Git & Lineage')}
               {document.sourceFileTitle ? ` · ${t(`源自 ${document.sourceFileTitle}`, `From ${document.sourceFileTitle}`)}` : ''}
             </span>
+            {document.relPath && (
+              <code className="explicit-path-pill" title={t('项目显式存储路径（可在左侧目录右键打开所在文件夹）', 'Explicit project storage path (right-click in directory to open containing folder)')}>
+                {document.relPath}
+              </code>
+            )}
             {docUpdatedText && (
               <time className="meta-timestamp" dateTime={effectiveUpdatedAt} title={docTimeTooltip || undefined}>
                 <Clock size={11} />
@@ -2662,9 +3023,33 @@ export default function DocumentPanel({
           </div>
         );
       })()}
+      </div>
 
-      <div ref={stageRef} className={'paper-stage ' + (bilingualOpen ? 'bilingual-split-stage' : '')}>
+      <div className="paper-viewport">
+        <div
+          ref={stageRef}
+          className={
+            'paper-stage' +
+            (bilingualOpen ? ' bilingual-split-stage' : '') +
+            (bilingualOpen && sharedLineageAndReferences ? ' has-shared-stage' : '')
+          }
+        >
         {(() => {
+          const sharedSectionTitle =
+            linkedItems.length > 0 && orderedRefPapers.length > 0
+              ? t(
+                  `共享图表与参考文献（${linkedItems.length} 项统计图表 · ${orderedRefPapers.length} 篇文献）`,
+                  `Shared Figures & References (${linkedItems.length} figures · ${orderedRefPapers.length} references)`
+                )
+              : linkedItems.length > 0
+                ? t(
+                    `共享统计图表与血缘（${linkedItems.length} 项）`,
+                    `Shared Statistical Figures & Lineage (${linkedItems.length})`
+                  )
+                : t(
+                    `共享参考文献（${orderedRefPapers.length} 篇）`,
+                    `Shared References (${orderedRefPapers.length})`
+                  );
           const primarySheetEl = (
             <div
               className={'paper-sheet ' + (hasTable ? 'has-table ' : '') + (bilingualOpen && activePane === 'primary' ? 'is-focused-pane' : '')}
@@ -2835,11 +3220,6 @@ export default function DocumentPanel({
             <>
               <div ref={primaryScrollerRef} className="bilingual-pane-scroller is-primary-scroller">
                 {primarySheetEl}
-                {sharedLineageAndReferences && (
-                  <div className={'paper-sheet bilingual-shared-lineage ' + (hasTable ? 'has-table' : '')}>
-                    {sharedLineageAndReferences}
-                  </div>
-                )}
               </div>
 
               <div ref={companionScrollerRef} className="bilingual-pane-scroller is-companion-scroller">
@@ -2940,9 +3320,23 @@ export default function DocumentPanel({
                   />
                 </div>
               </div>
+
+              {sharedLineageAndReferences && (
+                <div
+                  className={'paper-sheet bilingual-shared-lineage ' + (hasTable ? 'has-table' : '')}
+                  aria-label={t('主副双稿共享图表与参考文献', 'Shared Figures and References Across Primary & Secondary')}
+                >
+                  <div className="bilingual-sheet-head">
+                    <strong>{sharedSectionTitle}</strong>
+                    <span className="bilingual-sheet-badge shared">{t('主副双稿共享', 'Shared Across Both')}</span>
+                  </div>
+                  {sharedLineageAndReferences}
+                </div>
+              )}
             </>
           );
         })()}
+        </div>
       </div>
 
       {exportModalOpen && (
@@ -3017,7 +3411,7 @@ export default function DocumentPanel({
                   disabled={exporting}
                   onChange={e => setExportToProject(e.target.checked)}
                 />
-                <span>{t('导出到项目组（保存至当前课题「文稿」库）', 'Export to Project (save into current project Manuscript library)')}</span>
+                <span>{t('保存到当前项目的「文稿」库', 'Export to Project (save into current project Manuscript library)')}</span>
               </label>
             </fieldset>
 

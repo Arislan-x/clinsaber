@@ -9,9 +9,10 @@ process.env.CLINSABER_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'clinsaber-zote
 process.env.BASEROW_URL = 'http://127.0.0.1:19999';
 
 const { createDataTable } = await import('../server/baserow.mjs');
-const { createProject, saveSource, createSubset, linkTable, sharedSources, tables } = await import('../server/projects.mjs');
+const { createProject, saveSource, createSubset, linkTable, sharedSources, fullSourceLineage, tables } = await import('../server/projects.mjs');
 const { catalogState, catalogAction } = await import('../server/catalog.mjs');
 const { cleanAndAuditDataset, precipitateDataset } = await import('../server/pipeline.mjs');
+const { callTool } = await import('../server/tools.mjs');
 const { addPaper } = await import('../server/domain.mjs');
 const {
   parseBibliography,
@@ -159,4 +160,85 @@ test('Literature Library blocks author-initial fragments, formats citations/abst
   assert.equal(synced.items[0].pmid, '29539639');
   assert.equal(synced.items[0].doi, '10.1038/nature26000');
   assert.match(synced.items[0].abstract, /Accurate pathological diagnosis/);
+});
+
+test('MCP data_precipitate_table registers raw mother tables in Shared Databases with schema_only default, honors project_scoped, and preserves multi-parent lineage', async () => {
+  const proj = createProject({ name: 'POLE 多母表血缘回归课题' });
+
+  // 1. Raw table via MCP with custom natural-language transform appears in Shared Databases and defaults to schema_only
+  const raw1 = await callTool('data_precipitate_table', {
+    name: '原始表A · 送检样本清单',
+    stage: 'raw',
+    rows: [
+      { patient_id: 'P01', patient_name: '测试甲', tmb: 88.5 },
+      { patient_id: 'P02', patient_name: '测试乙', tmb: 142.0 }
+    ],
+    origin_area: 'data',
+    transform: '导入样本清单原始记录（保留双报告结构）'
+  }, proj.id);
+  assert.equal(raw1.source.stage, 'raw');
+  assert.equal(raw1.source.projectScoped, false);
+  assert.equal(raw1.source.privacyMode, 'schema_only');
+
+  // 2. Raw non-PHI table imported via CSV parameter with explicit privacy_mode='full' also appears in Shared Databases
+  const raw2 = await callTool('data_precipitate_table', {
+    name: '原始表B · 甲基化分型结果',
+    stage: 'raw',
+    csv: 'patient_id,meth_class,cal_score\nP01,HGG_POLE,0.96\nP02,HGG_POLE,0.91\n',
+    privacy_mode: 'full',
+    transform: '导入 930k 甲基化分型表'
+  }, proj.id);
+  assert.equal(raw2.source.projectScoped, false);
+  assert.equal(raw2.source.privacyMode, 'full');
+
+  // 3. Project-scoped raw upload stays in Project Tables without polluting Shared Databases
+  const projOnly = await callTool('data_precipitate_table', {
+    name: '课题内部临时对照表',
+    stage: 'raw',
+    project_scoped: true,
+    rows: [{ code: 'C1', note: 'local' }],
+    transform: 'project_spreadsheet_upload'
+  }, proj.id);
+  assert.equal(projOnly.source.projectScoped, true);
+
+  // 4. Multimodal reader raw precipitation (custom transform) appears in Shared Databases
+  const wsiRaw = await precipitateDataset({
+    projectId: proj.id,
+    name: 'WSI 数字病理定量母表',
+    stage: 'raw',
+    projectScoped: false,
+    privacyMode: 'schema_only',
+    fields: ['patient_id', 'h_score'],
+    rows: [{ patient_id: 'PT-01', h_score: 210 }],
+    originArea: 'tools',
+    originKind: 'wsi_bridge',
+    transform: 'wsi_ruifrok_morphometry_schema_only'
+  });
+
+  const topIds = new Set(catalogState().sources.map(s => s.id));
+  assert.ok(topIds.has(raw1.source.id), 'MCP raw mother table with custom transform must appear in Shared Databases');
+  assert.ok(topIds.has(raw2.source.id), 'MCP CSV raw mother table must appear in Shared Databases');
+  assert.ok(topIds.has(wsiRaw.source.id), 'Multimodal raw mother table must appear in Shared Databases');
+  assert.ok(!topIds.has(projOnly.source.id), 'project_scoped raw table must not pollute Shared Databases');
+
+  // 5. Multi-parent merged intermediate cohort records all parent_source_ids and inherits schema_only if any parent is schema_only
+  const merged = await callTool('data_precipitate_table', {
+    name: '多组学整合主队列 (N=2)',
+    stage: 'intermediate',
+    parent_source_ids: [raw2.source.id, raw1.source.id],
+    rows: [
+      { patient_id: 'P01', patient_name: '测试甲', tmb: 88.5, meth_class: 'HGG_POLE', cal_score: 0.96 },
+      { patient_id: 'P02', patient_name: '测试乙', tmb: 142.0, meth_class: 'HGG_POLE', cal_score: 0.91 }
+    ],
+    origin_area: 'data',
+    transform: '跨源整合表A与表B'
+  }, proj.id);
+  assert.equal(merged.source.privacyMode, 'schema_only', 'Must inherit schema_only when any parent in parent_source_ids is schema_only');
+  assert.deepEqual(merged.source.lineageMeta.parentSourceIds, [raw2.source.id, raw1.source.id]);
+  assert.ok(!topIds.has(merged.source.id));
+
+  const lineageIds = fullSourceLineage(merged.source.id).map(s => s.id);
+  assert.ok(lineageIds.includes(raw1.source.id) && lineageIds.includes(raw2.source.id));
+  const modelRead = await callTool('data_read', { table_id: merged.projectTable.id }, proj.id);
+  assert.equal(modelRead.rows.length, 0, 'Merged table inheriting schema_only must withhold row-level PHI');
 });

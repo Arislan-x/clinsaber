@@ -6,7 +6,9 @@ import {
 import { api, tr, withSandboxedHtmlCsp } from './api';
 import type { Analysis, Dataset, Field, ClinSaberPlugin, ProjectFile, SixLibraryGraph, View } from './types';
 import { useI18n } from './i18n';
+import { useDesktopDraft } from './DesktopControls';
 import MarkdownView from './MarkdownView';
+import { CodeStudioBody, useCodeWordWrap, WordWrapToggleButton } from './CodeStudioBody';
 
 export function SixLibraryPluginHub({
   scope,
@@ -427,6 +429,7 @@ export function RStudioBench({
   }
 
   const lineCount = rCode ? rCode.split('\n').length : 1;
+  const [rWordWrap, toggleRWordWrap] = useCodeWordWrap('clinsaber-r-word-wrap', false);
   const previewCols = result?.previewRows?.[0] ? Object.keys(result.previewRows[0]) : [];
 
   return (
@@ -510,6 +513,7 @@ export function RStudioBench({
           <div className="code-editor-bar">
             <span><Terminal size={13} /> analysis.R · {t(`共 ${lineCount} 行`, `${lineCount} lines`)} · R 4.6.2</span>
             <div className="ide-bar-actions">
+              <WordWrapToggleButton wrap={rWordWrap} onToggle={toggleRWordWrap} />
               <button type="button" className="button compact primary" disabled={running || !tableId || !rCode.trim()} onClick={() => void runDryRun()}>
                 {running ? <LoaderCircle size={13} className="spin" /> : <Play size={13} />}
                 {t('试跑脚本 (Ctrl+Enter)', 'Run Script (Ctrl+Enter)')}
@@ -524,25 +528,20 @@ export function RStudioBench({
               </button>
             </div>
           </div>
-          <div className="code-editor-body">
-            <div className="code-line-gutter" aria-hidden="true">
-              {Array.from({ length: Math.min(lineCount, 999) }, (_, i) => <span key={i}>{i + 1}</span>)}
-            </div>
-            <textarea
-              ref={editorRef}
-              className="code-textarea"
-              aria-label={t('RStudio 脚本代码区', 'RStudio script editor')}
-              spellCheck={false}
-              value={rCode}
-              onChange={e => setRCode(e.target.value)}
-              onKeyDown={e => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  void runDryRun();
-                }
-              }}
-            />
-          </div>
+          <CodeStudioBody
+            textareaRef={editorRef}
+            value={rCode}
+            wrap={rWordWrap}
+            onToggleWrap={toggleRWordWrap}
+            ariaLabel={t('RStudio 脚本代码区', 'RStudio script editor')}
+            onChange={setRCode}
+            onKeyDown={e => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void runDryRun();
+              }
+            }}
+          />
         </div>
 
         <div className="rstudio-output-pane">
@@ -635,6 +634,7 @@ export function CodeCompilerBench({
   const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  useDesktopDraft(dirty || saving);
   const [copied, setCopied] = useState(false);
   const [creatingFormat, setCreatingFormat] = useState<'md' | 'html' | 'txt'>('md');
   const [newTitle, setNewTitle] = useState('');
@@ -706,6 +706,7 @@ export function CodeCompilerBench({
   }
 
   const lineCount = code ? code.split('\n').length : 1;
+  const [compilerWrap, toggleCompilerWrap] = useCodeWordWrap('clinsaber-code-word-wrap', true);
   const byteSize = new TextEncoder().encode(code).length;
   const renderUrl = activeFile ? `${location.origin}/api${scope}/files/${activeFile.id}/render` : '';
   const isHtml = activeFile && ['html', 'htm'].includes(activeFile.format);
@@ -753,7 +754,7 @@ export function CodeCompilerBench({
       {!activeFile ? (
         <div className="ide-empty-hint">
           <Code2 size={24} />
-          <p>{t('当前课题尚无 Markdown / HTML / TXT 源码文件。使用上方「新建源码」即可创建并实时双栏编译预览（新建文件会同步归档在「4 文稿库」中）。', 'No Markdown, HTML, or TXT files in this project yet. Use "New File" above to create one and compile live side-by-side.')}</p>
+          <p>{t('当前项目尚无 Markdown / HTML / TXT 源码文件。使用上方「新建源码」即可创建并实时双栏编译预览（新建文件会同步归档在「4 文稿库」中）。', 'No Markdown, HTML, or TXT files in this project yet. Use "New File" above to create one and compile live side-by-side.')}</p>
         </div>
       ) : (
         <div className="ide-split-grid">
@@ -761,6 +762,7 @@ export function CodeCompilerBench({
             <div className="code-editor-bar">
               <span><Code2 size={13} /> {activeFile.title} · {t(`${lineCount} 行 · ${byteSize} B`, `${lineCount} lines · ${byteSize} B`)}</span>
               <div className="ide-bar-actions">
+                <WordWrapToggleButton wrap={compilerWrap} onToggle={toggleCompilerWrap} />
                 <button
                   type="button"
                   className="button compact"
@@ -778,24 +780,19 @@ export function CodeCompilerBench({
                 </button>
               </div>
             </div>
-            <div className="code-editor-body">
-              <div className="code-line-gutter" aria-hidden="true">
-                {Array.from({ length: Math.min(lineCount, 999) }, (_, i) => <span key={i}>{i + 1}</span>)}
-              </div>
-              <textarea
-                className="code-textarea"
-                aria-label={t(`${activeFile.title} 编译器源码编辑区`, `${activeFile.title} compiler editor`)}
-                spellCheck={false}
-                value={code}
-                onChange={e => { setCode(e.target.value); setDirty(true); }}
-                onKeyDown={e => {
-                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                    e.preventDefault();
-                    if (dirty) void saveCurrentFile();
-                  }
-                }}
-              />
-            </div>
+            <CodeStudioBody
+              value={code}
+              wrap={compilerWrap}
+              onToggleWrap={toggleCompilerWrap}
+              ariaLabel={t(`${activeFile.title} 编译器源码编辑区`, `${activeFile.title} compiler editor`)}
+              onChange={next => { setCode(next); setDirty(true); }}
+              onKeyDown={e => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                  e.preventDefault();
+                  if (dirty) void saveCurrentFile();
+                }
+              }}
+            />
           </div>
 
           <div className="code-live-preview">

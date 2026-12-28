@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import manifest from '../package.json' with { type: 'json' };
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import { verifyProjectTable } from './verifier.mjs';
 import { fetchResearchPage, clipPageToDocument, searchClinicalTrials } from './browser.mjs';
 import { listSkills, saveSkill, runSkill } from './skills.mjs';
 import { markdownToTiptapDoc, markdownToTiptapNodes } from './markdown.mjs';
+import { parseSpreadsheetBuffer } from './spreadsheet.mjs';
 import {
   precipitateDataset, cleanAndAuditDataset, materializeAnalysisTable, computeSixLibraryGraph
 } from './pipeline.mjs';
@@ -37,6 +39,7 @@ import {
 } from './documents-suite.mjs';
 import { forgeArtifact } from './forge.mjs';
 import { assessDeliveryFreshness } from './freshness.mjs';
+import { decorateProjectAssetPaths, resolveProjectFileDiskPath, syncProjectExplicitFilesystem } from './project-fs.mjs';
 import { dispatchResearchMail } from './mailer.mjs';
 import { normalizeFigureOptions, resolvePaletteColors } from './figure-style.mjs';
 
@@ -137,6 +140,14 @@ async function protectedDatasetsForProject(projectId) {
   return datasets;
 }
 
+function parentIdsOfLineage(lineage) {
+  if (!lineage) return [];
+  return [...new Set(
+    [...(lineage.parentSourceId ? [lineage.parentSourceId] : []), ...(Array.isArray(lineage.parentSourceIds) ? lineage.parentSourceIds : [])]
+      .filter(Boolean)
+  )];
+}
+
 async function protectedDatasetsForSource(sourceId) {
   if (!sourceId) return [];
   try {
@@ -149,6 +160,22 @@ async function protectedDatasetsForSource(sourceId) {
   } catch {
     return [];
   }
+}
+
+async function protectedDatasetsForLineage(lineage) {
+  const parentIds = parentIdsOfLineage(lineage);
+  if (!parentIds.length) return [];
+  const seen = new Set();
+  const out = [];
+  for (const pid of parentIds) {
+    for (const ds of await protectedDatasetsForSource(pid)) {
+      if (ds?.sourceId && !seen.has(ds.sourceId)) {
+        seen.add(ds.sourceId);
+        out.push(ds);
+      }
+    }
+  }
+  return out;
 }
 
 async function screenPayloadForProject(payload, projectId) {
@@ -179,8 +206,11 @@ function modelAnalysis(analysis, protectedDatasets = []) {
 
 function modelDataset(dataset, protectedDatasets = []) {
   const lineage = dataset.lineageMeta;
-  if (dataset.stage === 'derived' && lineage?.originArea === 'analysis' && lineage.parentSourceId
-      && (dataset.privacyMode === 'schema_only' || sourceProtection(lineage.parentSourceId).privacyMode === 'schema_only')) {
+  const parentIds = parentIdsOfLineage(lineage);
+  if (dataset.stage === 'derived' && lineage?.originArea === 'analysis' && parentIds.length
+      && (dataset.privacyMode === 'schema_only' || parentIds.some(pid => {
+        try { return sourceProtection(pid).privacyMode === 'schema_only'; } catch { return false; }
+      }))) {
     const colSafe = safeSummaryRows(dataset.rows);
     const screened = screenRowsForSensitiveValues(colSafe, protectedDatasets, { maxRows: 40, maxCellChars: 240 });
     return {
@@ -210,8 +240,8 @@ async function protectedUploadMetadata(file, projectId) {
     } catch { /* fallback to blob inspection */ }
   }
   if (rowCount === null && ['csv', 'tsv'].includes(String(file.format || '').toLowerCase())) {
-    const blobPath = path.join(dataDir, 'documents', file.id);
-    if (existsSync(blobPath)) {
+    const blobPath = resolveProjectFileDiskPath(file, projectId);
+    if (blobPath && existsSync(blobPath)) {
       try {
         const parsed = Papa.parse(readFileSync(blobPath, 'utf8'), { header: true, skipEmptyLines: true });
         rowCount = (parsed.data || []).length;
@@ -380,22 +410,28 @@ export const tools = [
     description: '读取当前项目的表、文献（含证据主张与关系网络）、文稿、附件、分析和核验策略；开始工作时先调用。',
     schema: z.object({}),
     run: async (_, p) => {
+      syncProjectExplicitFilesystem(p, { scanDisk: true });
       const protectedDatasets = await protectedDatasetsForProject(p);
-      const docs = projectAssets('document', p);
-      const files = projectAssets('document_file', p);
+      const decorated = decorateProjectAssetPaths(p, {
+        project: projectOf(p),
+        folders: projectAssets('asset_folder', p).filter(f => !f.isRoot),
+        analyses: analyses(p),
+        documents: projectAssets('document', p),
+        files: projectAssets('document_file', p)
+      }, { redactHostPaths: protectedDatasets.length > 0 });
       const sparks = list('research_spark').filter(s => s.projectId === p && !s.deletedAt);
       const screenIfNeeded = v => (protectedDatasets.length ? screenObjectForSensitiveValues(v, protectedDatasets).value : v);
       return {
         versions: versions(),
-        project: projectOf(p),
+        project: decorated.project,
         policy: projectPolicy(p),
         tables: tables(p),
         literature: projectPapers(p),
         paperEdges: list('paper_edge'),
-        documents: screenIfNeeded(docs),
-        files: screenIfNeeded(files),
+        documents: screenIfNeeded(decorated.documents),
+        files: screenIfNeeded(decorated.files),
         bookmarks: projectAssets('bookmark', p),
-        analyses: analyses(p).map(a => modelAnalysis(a, protectedDatasets)),
+        analyses: decorated.analyses.map(a => modelAnalysis(a, protectedDatasets)),
         researchSparks: screenIfNeeded(sparks),
         freshness: await assessDeliveryFreshness(p),
         presets
@@ -429,9 +465,18 @@ export const tools = [
   },
   {
     name: 'project_create',
-    description: '当医生明确要求新建一个研究课题/项目时，创建新项目并自动在六库建立同名根目录。',
-    schema: z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(300).optional() }),
-    run: async a => createProject(a)
+    description: '当医生明确要求新建一个研究项目时，创建新项目并自动在六库建立同名根目录。在任意外部智能体（Codex、Claude Code、Antigravity、Gemini CLI、Cursor、Windsurf、OpenCode 或 ACRI HTTP 客户端）中调用时，请将 project_dir 设为当前智能体所在项目工作区的本地文件夹绝对路径（未传时自动采用 MCP 客户端当前工作区目录或 x-clinsaber-workspace-root 请求头），项目文稿及既有文件将直接在该目录根下原位读取与保存，统计分析将显式保存在该目录下的 Statistical_Analyses/ 中。',
+    schema: z.object({
+      name: z.string().trim().min(1).max(120),
+      description: z.string().max(300).optional(),
+      project_dir: z.string().trim().max(500).optional().describe('项目本地文件夹绝对路径（即当前外部智能体所在项目工作区目录）。未提供时自动绑定当前 MCP / ACRI 客户端工作区目录。')
+    }),
+    run: async (a, _p, meta) => createProject({
+      name: a.name,
+      description: a.description,
+      project_dir: a.project_dir,
+      workspaceRoot: meta?.workspaceRoot
+    })
   },
   {
     name: 'bookmark_add',
@@ -529,7 +574,7 @@ export const tools = [
     schema: z.object({ table_id: z.string().optional() }),
     run: async (a, p) => {
       const d = await projectDataset(p, a.table_id);
-      const parentProtected = d.lineageMeta?.parentSourceId ? await protectedDatasetsForSource(d.lineageMeta.parentSourceId) : [];
+      const parentProtected = await protectedDatasetsForLineage(d.lineageMeta);
       return modelDataset(d, parentProtected);
     }
   },
@@ -728,7 +773,7 @@ export const tools = [
     run: async a => {
       if (!a.source_id) return sharedSources();
       const d = await sourceDataset(a.source_id);
-      const parentProtected = d.lineageMeta?.parentSourceId ? await protectedDatasetsForSource(d.lineageMeta.parentSourceId) : [];
+      const parentProtected = await protectedDatasetsForLineage(d.lineageMeta);
       return modelDataset(d, parentProtected);
     }
   },
@@ -1305,28 +1350,86 @@ export const tools = [
   },
   {
     name: 'data_precipitate_table',
-    description: '主动将对话中收集的原始数据、清洗后的中间数据或分组统计汇总表（fields + rows）持久化沉淀为【数据库】中的新数据源与项目表（支持标记 stage: raw / intermediate / derived，自动提交 Git 版本与跨库血缘）。严禁让有价值的原始或中间数据只停留在聊天回复中！',
+    description: '主动将对话或附件中的原始数据、Excel/CSV 表格、清洗后的中间数据或分组统计汇总表持久化沉淀为【数据库】中的新数据源与项目表（支持 stage: raw / intermediate / derived，自动提交 Git 版本与跨库血缘）。当 stage="raw" 且 project_scoped 不为 true 时，自动作为跨项目共享原始母表登记至顶层【共享数据库 -> 私有数据库】（默认开启 schema_only 脱敏保护）；支持直接传入 rows，或传入 csv / file_base64 / 文稿库附件 file_id 原生解析导入，亦可通过 parent_source_ids 登记多母表合并血缘。',
     schema: z.object({
       name: z.string().trim().min(1).max(120),
       stage: z.enum(['raw', 'intermediate', 'derived']).default('intermediate'),
       fields: z.array(z.string().min(1)).optional(),
-      rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).min(1).max(5000),
+      rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).min(1).max(5000).optional(),
+      csv: z.string().max(5_000_000).optional(),
+      file_base64: z.string().max(15_000_000).optional(),
+      file_id: z.string().optional(),
+      filename: z.string().max(200).optional(),
+      sheet_name: z.string().max(120).optional(),
+      project_scoped: z.boolean().optional(),
+      privacy_mode: z.enum(['schema_only', 'full']).optional(),
       parent_source_id: z.string().optional(),
-      origin_area: z.enum(['data', 'literature', 'analysis', 'document', 'browser', 'tools']).optional().default('analysis'),
-      transform: z.string().max(120).optional()
+      parent_source_ids: z.array(z.string().min(1)).max(20).optional(),
+      origin_area: z.enum(['data', 'literature', 'analysis', 'document', 'browser', 'tools']).optional(),
+      transform: z.string().max(200).optional()
     }),
-    run: async (a, p) => precipitateDataset({
-      projectId: p,
-      name: a.name,
-      stage: a.stage,
-      fields: a.fields,
-      rows: a.rows,
-      parentSourceId: a.parent_source_id || null,
-      originArea: a.origin_area,
-      originKind: 'agent',
-      transform: a.transform || 'agent_precipitated',
-      actor: 'ai'
-    })
+    run: async (a, p) => {
+      let resolvedFields = a.fields;
+      let resolvedRows = a.rows;
+      let originKind = 'agent';
+      let originId = '';
+      let originName = '';
+      let inheritFileSchemaOnly = false;
+
+      if (!Array.isArray(resolvedRows) || !resolvedRows.length) {
+        if (a.file_id) {
+          const file = owned('document_file', a.file_id, p);
+          const blobPath = resolveProjectFileDiskPath(file, p);
+          if (!blobPath || !existsSync(blobPath)) throw new Error('找不到对应的上传表格附件内容。');
+          const parsed = await parseSpreadsheetBuffer(readFileSync(blobPath), file.title || a.filename || '', { sheetName: a.sheet_name });
+          resolvedFields = resolvedFields?.length ? resolvedFields : parsed.fields;
+          resolvedRows = parsed.rows;
+          originKind = 'file';
+          originId = file.id;
+          originName = file.title || '';
+          inheritFileSchemaOnly = file.privacyMode === 'schema_only'
+            || Boolean(file.sourceId && (() => { try { return sourceProtection(file.sourceId).privacyMode === 'schema_only'; } catch { return false; } })())
+            || (await protectedDatasetsForProject(p)).length > 0;
+        } else if (a.file_base64 || a.csv) {
+          const buf = a.file_base64 ? Buffer.from(a.file_base64, 'base64') : String(a.csv);
+          const parsed = await parseSpreadsheetBuffer(buf, a.filename || '', { sheetName: a.sheet_name });
+          resolvedFields = resolvedFields?.length ? resolvedFields : parsed.fields;
+          resolvedRows = parsed.rows;
+          originKind = 'spreadsheet';
+          originName = a.filename || '';
+        } else {
+          throw new Error('请提供 rows 数据行，或传入 csv / file_base64 / file_id 以解析导入数据表。');
+        }
+      }
+
+      const isProjectOnlyUpload = a.transform === 'project_spreadsheet_upload';
+      const effectiveProjectScoped = a.project_scoped !== undefined
+        ? Boolean(a.project_scoped)
+        : (isProjectOnlyUpload ? true : a.stage !== 'raw');
+      const effectivePrivacyMode = inheritFileSchemaOnly
+        ? 'schema_only'
+        : (a.privacy_mode || ((a.stage === 'raw' && !effectiveProjectScoped) ? 'schema_only' : 'full'));
+      const defaultOriginArea = a.origin_area || (a.stage === 'raw' ? 'data' : 'analysis');
+      const defaultTransform = a.transform || ((a.file_id || a.file_base64 || a.csv) ? 'spreadsheet_import' : (a.stage === 'raw' ? 'raw_table_ingest' : 'agent_precipitated'));
+
+      return precipitateDataset({
+        projectId: p,
+        name: a.name,
+        stage: a.stage,
+        fields: resolvedFields,
+        rows: resolvedRows,
+        projectScoped: effectiveProjectScoped,
+        privacyMode: effectivePrivacyMode,
+        parentSourceId: a.parent_source_id || null,
+        parentSourceIds: a.parent_source_ids || null,
+        originArea: defaultOriginArea,
+        originKind,
+        originId,
+        originName,
+        transform: defaultTransform,
+        actor: 'ai'
+      });
+    }
   },
   {
     name: 'analysis_materialize_table',
@@ -1736,6 +1839,206 @@ export async function callTool(name, args, projectId = 'followup', meta = {}) {
 
 let activeUiProjectId = '';
 
+const MCP_SESSION_TTL_MS = 65_000;
+const HTTP_BRIDGE_TTL_MS = 90_000;
+const mcpSessions = new Map();
+const recentExternalSteps = [];
+let mcpSweepTimer = null;
+
+export function formatMcpClientLabel(rawName, transport = 'mcp') {
+  const s = String(rawName || '').trim();
+  if (!s) return transport === 'http' ? 'ACRI HTTP' : 'MCP Client';
+  if (/antigravity|\bagy\b/i.test(s)) return 'Antigravity';
+  if (/codex/i.test(s)) return 'Codex';
+  if (/claude[-_ ]?code/i.test(s)) return 'Claude Code';
+  if (/claude/i.test(s)) return 'Claude';
+  if (/cursor/i.test(s)) return 'Cursor';
+  if (/windsurf/i.test(s)) return 'Windsurf';
+  if (/gemini/i.test(s)) return 'Gemini CLI';
+  return s.slice(0, 40);
+}
+
+function stopMcpSweepIfIdle() {
+  if (mcpSessions.size === 0 && mcpSweepTimer) {
+    clearInterval(mcpSweepTimer);
+    mcpSweepTimer = null;
+  }
+}
+
+function ensureMcpSweepTimer() {
+  if (mcpSweepTimer || mcpSessions.size === 0) return;
+  mcpSweepTimer = setInterval(() => {
+    if (pruneExpiredMcpSessions()) {
+      events.emit('mcp_status', getMcpBridgeStatus());
+    }
+    stopMcpSweepIfIdle();
+  }, 15_000);
+  mcpSweepTimer.unref?.();
+}
+
+function pruneExpiredMcpSessions(now = Date.now()) {
+  let removed = false;
+  for (const [sid, sess] of mcpSessions.entries()) {
+    if (sess.activeTool) continue;
+    const ttl = sess.transport === 'http' ? HTTP_BRIDGE_TTL_MS : MCP_SESSION_TTL_MS;
+    if (now - sess.lastSeenMs > ttl) {
+      mcpSessions.delete(sid);
+      removed = true;
+    }
+  }
+  stopMcpSweepIfIdle();
+  return removed;
+}
+
+export function getMcpBridgeStatus() {
+  pruneExpiredMcpSessions();
+  const sessions = [...mcpSessions.values()]
+    .sort((a, b) => b.lastSeenMs - a.lastSeenMs)
+    .map(({ lastSeenMs, rawClientName, activeStepId, activeStartedAt, ...pub }) => pub);
+  const activeSession = [...mcpSessions.values()].find(s => s.activeTool);
+  const runningStep = activeSession
+    ? {
+        id: activeSession.activeStepId || activeSession.id,
+        tool: activeSession.activeTool,
+        label: activeSession.activeToolLabel || activeSession.activeTool,
+        clientName: activeSession.clientName,
+        transport: activeSession.transport,
+        projectId: activeSession.projectId,
+        at: activeSession.activeStartedAt || activeSession.lastSeenAt
+      }
+    : null;
+  return {
+    connected: sessions.length > 0,
+    connectedCount: sessions.length,
+    running: Boolean(runningStep),
+    sessions,
+    runningStep,
+    recentSteps: recentExternalSteps.slice(-6)
+  };
+}
+
+export function touchMcpSession(input = {}) {
+  const sessionId = String(input?.sessionId || '').trim().slice(0, 80);
+  if (!sessionId) return getMcpBridgeStatus();
+
+  if (input?.state === 'disconnected') {
+    const existed = mcpSessions.delete(sessionId);
+    stopMcpSweepIfIdle();
+    const snap = getMcpBridgeStatus();
+    if (existed) events.emit('mcp_status', snap);
+    return snap;
+  }
+
+  const hadExpired = pruneExpiredMcpSessions();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const prev = mcpSessions.get(sessionId);
+  const transport = input?.transport === 'http' ? 'http' : 'mcp';
+  const rawClientName = String(input?.clientName || prev?.rawClientName || '').trim().slice(0, 64);
+  const clientName = formatMcpClientLabel(rawClientName, transport);
+  const clientVersion = String(input?.clientVersion ?? prev?.clientVersion ?? '').trim().slice(0, 32);
+  const rawProj = String(input?.projectId || prev?.projectId || '__active__').trim().slice(0, 80);
+  const projectId = rawProj || '__active__';
+  const numPid = Number(input?.pid);
+  const pid = Number.isFinite(numPid) && numPid > 0 ? numPid : (prev?.pid || null);
+
+  const next = {
+    id: sessionId,
+    rawClientName,
+    clientName,
+    clientVersion,
+    transport,
+    projectId,
+    pid,
+    connectedAt: prev?.connectedAt || nowIso,
+    lastSeenAt: nowIso,
+    lastSeenMs: now,
+    activeStepId: prev?.activeStepId || null,
+    activeTool: prev?.activeTool || null,
+    activeToolLabel: prev?.activeToolLabel || null,
+    activeStartedAt: prev?.activeStartedAt || null,
+    lastTool: prev?.lastTool || null,
+    lastToolLabel: prev?.lastToolLabel || null,
+    lastToolStatus: prev?.lastToolStatus || null,
+    lastToolDetail: prev?.lastToolDetail || '',
+    lastToolAt: prev?.lastToolAt || null,
+    callCount: prev?.callCount || 0
+  };
+  mcpSessions.set(sessionId, next);
+  ensureMcpSweepTimer();
+
+  const changed = hadExpired
+    || !prev
+    || prev.clientName !== next.clientName
+    || prev.clientVersion !== next.clientVersion
+    || prev.projectId !== next.projectId
+    || prev.transport !== next.transport;
+  const snap = getMcpBridgeStatus();
+  if (changed) events.emit('mcp_status', snap);
+  return snap;
+}
+
+export function recordExternalToolStep(caller = {}, step) {
+  if (!step || !step.tool) return getMcpBridgeStatus();
+  const sessionId = String(caller?.sessionId || 'acri-http-client').trim().slice(0, 80);
+  touchMcpSession({ ...caller, sessionId });
+  const sess = mcpSessions.get(sessionId);
+  const now = Date.now();
+  const nowIso = step.at || new Date(now).toISOString();
+
+  const extStep = {
+    id: step.id,
+    tool: step.tool,
+    label: step.label || toolLabels[step.tool] || step.tool,
+    status: step.status,
+    detail: step.detail || '',
+    clientName: sess?.clientName || formatMcpClientLabel(caller?.clientName, caller?.transport),
+    transport: sess?.transport || (caller?.transport === 'http' ? 'http' : 'mcp'),
+    projectId: caller?.projectId || sess?.projectId || '__active__',
+    at: nowIso
+  };
+
+  const existingIdx = recentExternalSteps.findIndex(s => s.id === extStep.id);
+  if (existingIdx >= 0) recentExternalSteps[existingIdx] = extStep;
+  else {
+    recentExternalSteps.push(extStep);
+    if (recentExternalSteps.length > 8) recentExternalSteps.splice(0, recentExternalSteps.length - 8);
+  }
+
+  if (sess) {
+    sess.lastSeenMs = now;
+    sess.lastSeenAt = nowIso;
+    if (caller?.projectId) sess.projectId = String(caller.projectId).slice(0, 80);
+    if (step.status === 'running') {
+      sess.activeStepId = step.id;
+      sess.activeTool = step.tool;
+      sess.activeToolLabel = extStep.label;
+      sess.activeStartedAt = nowIso;
+    } else {
+      sess.activeStepId = null;
+      sess.activeTool = null;
+      sess.activeToolLabel = null;
+      sess.activeStartedAt = null;
+      sess.lastTool = step.tool;
+      sess.lastToolLabel = extStep.label;
+      sess.lastToolStatus = step.status;
+      sess.lastToolDetail = extStep.detail;
+      sess.lastToolAt = nowIso;
+      sess.callCount = (sess.callCount || 0) + 1;
+    }
+  }
+
+  const snap = getMcpBridgeStatus();
+  events.emit('mcp_status', snap);
+  return snap;
+}
+
+export function resetMcpBridgeStatus() {
+  mcpSessions.clear();
+  recentExternalSteps.length = 0;
+  stopMcpSweepIfIdle();
+}
+
 export function setActiveUiProjectId(projectId) {
   if (typeof projectId === 'string' && projectId.trim()) {
     activeUiProjectId = projectId.trim();
@@ -1769,21 +2072,17 @@ export function buildAcriManifest({ projectId, apiBaseUrl = 'http://127.0.0.1:43
       ? portableUnixNode
       : process.execPath;
 
-  let pkgVersion = '1.0.1';
-  try {
-    pkgVersion = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version || '1.0.1';
-  } catch { /* fallback */ }
-
   return {
     ok: true,
     service: 'ClinSaber',
-    version: pkgVersion,
+    version: manifest.version,
     acriVersion: '1.0',
     paradigm: 'Agent-Clinician Research Interface (ACRI)',
     apiBaseUrl,
     activeProjectId: activeProject?.id || resolvedProjectId,
     activeProjectName: activeProject?.name || resolvedProjectId,
     projects,
+    mcp: getMcpBridgeStatus(),
     runtime: {
       workspaceRoot: root,
       nodeBin,
@@ -1804,6 +2103,9 @@ export function buildAcriManifest({ projectId, apiBaseUrl = 'http://127.0.0.1:43
       headers: {
         'Content-Type': 'application/json',
         'x-clinsaber-project': activeProject?.id || resolvedProjectId
+      },
+      optionalHeaders: {
+        'x-clinsaber-workspace-root': '<URL-encoded absolute path of the external agent active project folder>'
       }
     },
     toolCount: tools.length,

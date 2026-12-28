@@ -25,6 +25,7 @@ export default function ResearchBrowser({
   scope,
   folderId,
   initialBookmark,
+  readOnly = false,
   externalPreview,
   bookmarks,
   onRefresh,
@@ -35,10 +36,11 @@ export default function ResearchBrowser({
   scope: string;
   folderId: string | null;
   initialBookmark?: Bookmark;
+  readOnly?: boolean;
   externalPreview?: { url: string; title: string; nonce: number } | null;
   bookmarks: Bookmark[];
-  onRefresh: () => Promise<void>;
-  onOpenDocument: (docId: string) => void;
+  onRefresh?: () => Promise<void>;
+  onOpenDocument?: (docId: string) => void;
   onOpenTable?: (tableId: string) => void;
   onError: (s: string) => void;
 }) {
@@ -114,7 +116,7 @@ export default function ResearchBrowser({
     setAddingBookmark(true);
     try {
       await api<Bookmark>(scope + '/bookmarks', 'POST', { name: page?.title || new URL(url).hostname, url, folderId });
-      await onRefresh();
+      await onRefresh?.();
     } catch (e) { onError((e as Error).message); }
     finally { setAddingBookmark(false); }
   }
@@ -129,8 +131,8 @@ export default function ResearchBrowser({
         summary: page.description,
         excerpts: page.blocks.slice(0, 18).map(b => b.text)
       });
-      await onRefresh();
-      onOpenDocument(doc.id);
+      await onRefresh?.();
+      onOpenDocument?.(doc.id);
     } catch (e) { onError((e as Error).message); }
     finally { setSavingClip(false); }
   }
@@ -147,7 +149,7 @@ export default function ResearchBrowser({
         fields: tbl.fields,
         rows: tbl.rows
       });
-      await onRefresh();
+      await onRefresh?.();
       if (saved.projectTable?.id && onOpenTable) onOpenTable(saved.projectTable.id);
     } catch (e) {
       onError((e as Error).message);
@@ -159,7 +161,7 @@ export default function ResearchBrowser({
   async function importDetectedPaper(p: Partial<Paper>) {
     try {
       await api<Paper>(scope + '/literature', 'POST', { ...p, status: 'included', addToProject: true });
-      await onRefresh();
+      await onRefresh?.();
     } catch (e) { onError((e as Error).message); }
   }
 
@@ -241,9 +243,9 @@ export default function ResearchBrowser({
         </div>
         {activeUrl && (
           <>
-            <button type="button" className="button compact" disabled={addingBookmark} onClick={() => void saveCurrentBookmark()}>
+            {!readOnly && <button type="button" className="button compact" disabled={addingBookmark} onClick={() => void saveCurrentBookmark()}>
               <BookmarkPlus size={13} />{t('收藏', 'Bookmark')}
-            </button>
+            </button>}
             <a className="button compact" href={activeUrl} target="_blank" rel="noreferrer"><ExternalLink size={13} />{t('外置打开', 'External')}</a>
           </>
         )}
@@ -309,19 +311,19 @@ export default function ResearchBrowser({
               <h3>{page.title}</h3>
               {page.description && <p className="reader-desc">{page.description}</p>}
             </div>
-            <button className="button primary compact" disabled={savingClip} onClick={() => void clipToManuscript()}>
+            {!readOnly && <button className="button primary compact" disabled={savingClip} onClick={() => void clipToManuscript()}>
               {savingClip ? <LoaderCircle size={13} className="spin" /> : <FilePlus2 size={13} />}{t('摘录为项目研究文稿', 'Clip to a project manuscript')}
-            </button>
+            </button>}
           </div>
 
           {!!(page.tables?.length) && (
             <div className="reader-detected">
-              <b>{t('识别到的结构化数据表（可一键沉淀至项目【数据库】）', 'Structured tables detected (save to the project database)')}</b>
+              <b>{readOnly ? t('结构化数据表', 'Structured tables') : t('识别到的结构化数据表（可一键沉淀至项目【数据库】）', 'Structured tables detected (save to the project database)')}</b>
               {page.tables.map(tbl => (
                 <div className="web-table-box" key={tbl.index}>
                   <div className="web-table-head">
                     <strong>{tbl.title} ({tbl.rows.length} {t('行', 'rows')} × {tbl.fields.length} {t('列', 'cols')})</strong>
-                    <button
+                    {!readOnly && <button
                       type="button"
                       className="button primary compact"
                       disabled={savingTableIdx === tbl.index}
@@ -329,7 +331,7 @@ export default function ResearchBrowser({
                     >
                       {savingTableIdx === tbl.index ? <LoaderCircle size={13} className="spin" /> : <Database size={13} />}
                       {t('沉淀此表至数据库', 'Save table to database')}
-                    </button>
+                    </button>}
                   </div>
                   <small className="web-table-fields">{t('字段预览：', 'Fields: ')}{tbl.fields.slice(0, 8).join(' | ')}</small>
                 </div>
@@ -339,20 +341,20 @@ export default function ResearchBrowser({
 
           {!!(page.papers?.length) && (
             <div className="reader-detected">
-              <b>{t('检索到的 PubMed 文献（可一键归入本项目文献库）', 'PubMed results (add to this project literature library)')}</b>
+              <b>{readOnly ? t('PubMed 文献', 'PubMed results') : t('检索到的 PubMed 文献（可一键归入本项目文献库）', 'PubMed results (add to this project literature library)')}</b>
               {page.papers.map((p, i) => (
                 <div className="detected-paper-row" key={p.doi || p.url || i}>
                   <div>
                     <strong>{p.title}</strong>
                     <small>{p.authors} · {p.year} · {p.journal}</small>
                   </div>
-                  <button className="button compact" onClick={() => void importDetectedPaper(p)}><Plus size={13} />{t('纳入文献库', 'Add to library')}</button>
+                  {!readOnly && <button className="button compact" onClick={() => void importDetectedPaper(p)}><Plus size={13} />{t('纳入文献库', 'Add to library')}</button>}
                 </div>
               ))}
             </div>
           )}
 
-          {!page.papers?.length && page.dois.length > 0 && (
+          {!readOnly && !page.papers?.length && page.dois.length > 0 && (
             <div className="reader-detected">
               <b>{t('页面识别到的学术 DOI（点击自动检索元数据并入库）', 'DOIs found on this page (click to look up metadata and add)')}</b>
               <div className="doi-list">

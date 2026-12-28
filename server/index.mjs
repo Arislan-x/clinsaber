@@ -5,20 +5,57 @@ import { randomUUID } from 'node:crypto';
 import Papa from 'papaparse';
 import { root, dataDir, get, list, put, history, versions, events, messages, sessions, createChatSession, addMessage, chatSession } from './store.mjs';
 import { ensureDatabase, readData, updateRow, addRow, addField, importRows } from './baserow.mjs';
-import { analyses, runAnalysis, synchronizeAnalyses } from './analysis.mjs';
+import { analyses, runAnalysis, synchronizeAnalyses, analysisBusy } from './analysis.mjs';
 import { addPaper, updatePaper, searchPubMed, saveDocument, appendAnalysis, insertCitation, exportDocx, publicSettings, saveSettings } from './domain.mjs';
-import { callTool, buildAcriManifest, getActiveUiProjectId } from './tools.mjs';
+import { callTool, buildAcriManifest, getActiveUiProjectId, getMcpBridgeStatus, touchMcpSession, recordExternalToolStep } from './tools.mjs';
 import { runAgent, testProvider, agentStatus, stopEngine, currentAgentRun, recordAgentStep } from './agent.mjs';
 import { routeWorkspace } from './workspace.mjs';
 import { owned, projectOf, sourceProtection } from './projects.mjs';
 import { assertUiAdminRequest, getUiSessionToken, injectUiTokenMeta } from './ui-auth.mjs';
 import { inspectLocalMtEnvironment, deployLocalMtModel, cancelLocalMtDeployment } from './local-mt.mjs';
+import { resolveAnalysisArtifactPath, syncAllProjectsExplicitFilesystem } from './project-fs.mjs';
 
 const production = process.argv.includes('--production');
 const port = Number(process.env.CLINSABER_PORT || process.env.MEDAGI_PORT || 4311);
 const clients = new Set();
-for (const name of ['change', 'chat', 'agent_step', 'agent_stream', 'bilingual_stream', 'local_mt_deploy']) {
+for (const name of ['change', 'chat', 'agent_step', 'agent_stream', 'bilingual_stream', 'local_mt_deploy', 'mcp_status']) {
   events.on(name, data => { for (const c of clients) c.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`); });
+}
+
+function safeDecodeHeader(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  try { return decodeURIComponent(str); } catch { return str; }
+}
+
+function extractExternalCaller(req, projectId, isInternalRun = false) {
+  const mcpSid = String(req.headers['x-clinsaber-mcp-session'] || '').trim();
+  if (mcpSid) {
+    return {
+      sessionId: mcpSid,
+      transport: 'mcp',
+      clientName: safeDecodeHeader(req.headers['x-clinsaber-mcp-client']) || 'MCP Client',
+      clientVersion: safeDecodeHeader(req.headers['x-clinsaber-mcp-version']),
+      pid: Number(req.headers['x-clinsaber-mcp-pid']) || null,
+      projectId: projectId || '__active__'
+    };
+  }
+  if (isInternalRun) return null;
+  const isBrowserUi = Boolean(
+    req.headers.origin
+    || req.headers.referer
+    || req.headers['x-clinsaber-ui-token']
+    || String(req.headers.cookie || '').includes('clinsaber_ui_token=')
+  );
+  if (isBrowserUi) return null;
+  return {
+    sessionId: 'acri-http-client',
+    transport: 'http',
+    clientName: safeDecodeHeader(req.headers['x-clinsaber-client']) || 'ACRI HTTP',
+    clientVersion: '',
+    pid: null,
+    projectId: projectId || '__active__'
+  };
 }
 function json(res, value, status = 200) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); }
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
@@ -51,8 +88,13 @@ const allowedHosts = new Set([
   ...extraHosts
 ]);
 const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+let writes = 0;
+let closing = false;
 
 const server = http.createServer(async (req, res) => {
+  if (closing) return json(res, { error: 'ClinSaber is stopping.' }, 503);
+  const writing = !SAFE_HTTP_METHODS.has(req.method) && req.url !== '/api/acri/sessions';
+  if (writing) writes++;
   try {
     const method = req.method || 'GET';
     const hostHeader = String(req.headers.host || '').trim().toLowerCase();
@@ -70,11 +112,11 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => { clients.delete(res); clearInterval(beat); });
       return;
     }
-    if (p === '/api/health') return json(res, { ok: true, service: 'ClinSaber', r: true, agent: agentStatus() });
+    if (p === '/api/health') return json(res, { ok: true, service: 'ClinSaber', r: true, agent: agentStatus(), mcp: getMcpBridgeStatus() });
     if (p === '/api/projects' || p.startsWith('/api/projects/') || p.startsWith('/api/workspace/') || p === '/api/catalog' || p.startsWith('/api/catalog/')) {
       return await routeWorkspace({ req, res, u, method, json, body });
     }
-    if (p === '/api/state') return json(res, { project: get('project', 'followup'), literature: list('literature').filter(x => !x.deletedAt), documents: list('document').filter(x => !x.deletedAt), analyses: analyses(), history: history('followup'), versions: versions(), settings: publicSettings(), agent: agentStatus(), sessions: sessions() });
+    if (p === '/api/state') return json(res, { project: get('project', 'followup'), literature: list('literature').filter(x => !x.deletedAt), documents: list('document').filter(x => !x.deletedAt), analyses: analyses(), history: history('followup'), versions: versions(), settings: publicSettings(), agent: agentStatus(), mcp: getMcpBridgeStatus(), sessions: sessions() });
     if (p === '/api/data' && method === 'GET') {
       try { if (sourceProtection('demo-cases').privacyMode === 'schema_only') assertUiAdminRequest(req, '读取受保护原始数据'); } catch (err) { if (err?.status === 401) throw err; }
       return json(res, await readData());
@@ -99,7 +141,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/document/export') { const output = await exportDocx('manuscript'); res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': 'attachment; filename="clinsaber-manuscript.docx"' }); return res.end(output); }
     if (p === '/api/analyses' && method === 'POST') return json(res, await runAnalysis({ ...await body(req), projectId: 'followup', id: undefined }));
     if (/^\/api\/analyses\/[a-f0-9-]+\/(figure\.svg|figure\.png|cohort\.csv|analysis\.R|summary\.csv|derived\.csv)$/.test(p)) {
-      const [, , , id, file] = p.split('/'); const a = get('analysis', id); const target = path.join(dataDir, 'analyses', a?.runId || id, file);
+      const [, , , id, file] = p.split('/'); const a = get('analysis', id); const target = a ? resolveAnalysisArtifactPath(a, file, 'followup') : '';
       if (!a || (a.projectId && a.projectId !== 'followup') || !existsSync(target)) return json(res, { error: '文件不存在。' }, 404);
       if (['cohort.csv', 'derived.csv', 'analysis.R'].includes(file) && a.sourceId && (() => { try { return sourceProtection(a.sourceId).privacyMode === 'schema_only'; } catch { return false; } })()) {
         assertUiAdminRequest(req, '读取受保护队列分析底层快照');
@@ -148,18 +190,30 @@ const server = http.createServer(async (req, res) => {
       addMessage(sessionId, 'assistant', { text: '示例流程已完成：读取了 ' + a.n + ' 条模拟记录，运行 R 并写入文稿。', demo: true }, 'followup');
       return json(res, { analysisId: a.id });
     }
+    if (p === '/api/acri/sessions' && method === 'GET') {
+      return json(res, getMcpBridgeStatus());
+    }
+    if (p === '/api/acri/sessions' && method === 'POST') {
+      return json(res, touchMcpSession(await body(req)));
+    }
     if ((p === '/api/tools' || p === '/api/acri/manifest') && method === 'GET') {
       const reqProj = u.searchParams.get('project') || req.headers['x-clinsaber-project'] || undefined;
+      const extCaller = extractExternalCaller(req, reqProj ? String(reqProj) : undefined, false);
+      if (extCaller) touchMcpSession(extCaller);
       return json(res, buildAcriManifest({ projectId: reqProj ? String(reqProj) : undefined, apiBaseUrl: `http://127.0.0.1:${port}` }));
     }
     if (p.startsWith('/api/tools/') && method === 'POST') {
       const name = p.split('/').at(-1);
       const headerProject = req.headers['x-clinsaber-project'] || req.headers['x-medagi-project'];
+      const headerWorkspaceRoot = safeDecodeHeader(req.headers['x-clinsaber-workspace-root']);
       const runCtx = currentAgentRun();
-      const targetProject = (!headerProject || headerProject === '__active__') ? (runCtx.projectId || getActiveUiProjectId()) : String(headerProject);
+      const isInternalRun = Boolean(agentStatus().running && runCtx.sessionId);
+      const targetProject = (!headerProject || headerProject === '__active__') ? ((isInternalRun && runCtx.projectId) || getActiveUiProjectId()) : String(headerProject);
+      const extCaller = extractExternalCaller(req, targetProject, isInternalRun);
       const result = await callTool(name, await body(req), targetProject, {
-        sessionId: runCtx.sessionId,
-        onStep: runCtx.sessionId ? recordAgentStep : undefined
+        sessionId: isInternalRun ? runCtx.sessionId : null,
+        workspaceRoot: !isInternalRun && headerWorkspaceRoot ? headerWorkspaceRoot : undefined,
+        onStep: isInternalRun ? recordAgentStep : (extCaller ? step => recordExternalToolStep(extCaller, step) : undefined)
       });
       return json(res, result);
     }
@@ -223,14 +277,46 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     const payload = e?.body && typeof e.body === 'object' ? e.body : { error: e?.message || '服务器错误。' };
     json(res, payload, e?.status || 400);
+  } finally {
+    if (writing) writes--;
   }
 });
 
 getUiSessionToken();
-server.listen(port, '127.0.0.1', () => console.log(`ClinSaber API http://127.0.0.1:${port}`));
+try { syncAllProjectsExplicitFilesystem({ scanDisk: true }); } catch (e) { console.warn('[project-fs] Initial project directory sync warning:', e?.message || e); }
+const desktop = process.argv.includes('--desktop') && process.send;
+server.listen(port, '127.0.0.1', () => {
+  console.log(`ClinSaber API http://127.0.0.1:${port}`);
+  if (desktop && process.connected) process.send({ type: 'ready' });
+});
 void ensureDatabase().catch(e => console.log('Database setup pending:', e.message));
 let checking = false;
-setInterval(async () => { if (checking) return; checking = true; try { await readData(); } catch { } finally { checking = false; } }, 30000).unref();
-setInterval(() => void synchronizeAnalyses(), 20000).unref();
-process.on('SIGINT', () => { stopEngine(); server.close(); process.exit(0); });
-process.on('SIGTERM', () => { stopEngine(); server.close(); process.exit(0); });
+const refresh = setInterval(async () => { if (checking) return; checking = true; try { await readData(); } catch { } finally { checking = false; } }, 30000).unref();
+const sync = setInterval(() => void synchronizeAnalyses(), 20000).unref();
+
+function shutdown() {
+  if (closing) return;
+  closing = true;
+  clearInterval(refresh);
+  clearInterval(sync);
+  stopEngine();
+  for (const client of clients) client.end();
+  server.close(() => process.exit(0));
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+// Only our parent process can request desktop shutdown. A web page or MCP client cannot.
+if (desktop) {
+  const busy = () => writes > 0 || analysisBusy() || agentStatus().running || getMcpBridgeStatus().running;
+  process.on('message', message => {
+    if (message?.type !== 'shutdown' || closing) return;
+    if (busy()) process.send({ type: 'busy' });
+    else shutdown();
+  });
+  process.once('disconnect', function finishAfterCrash() {
+    if (closing) return;
+    if (busy()) setTimeout(finishAfterCrash, 1000);
+    else shutdown();
+  });
+}
