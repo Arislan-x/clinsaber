@@ -5,15 +5,20 @@
 
 ---
 
-## Quick Launch on Windows (`v1.1.0` · Zero External Dependencies)
+## Desktop setup (v1.1.1)
 
-1. Download **[`ClinSaber-v1.1.0-Windows-x64.zip`](https://github.com/Arislan-x/clinsaber/releases/download/v1.1.0/ClinSaber-v1.1.0-Windows-x64.zip)** from [GitHub Releases (`v1.1.0`)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0) and extract the entire archive to a local folder (such as `D:\ClinSaber` — do not launch directly inside a temporary archive preview).
-2. Extract ClinSaber-v1.1.0-Windows-x64.zip completely and double-click ClinSaber.exe. Node.js 24 and R 4.6.2 are included. The desktop app runs without a browser or terminal. Open http://127.0.0.1:4311 in a browser to use the same running service. The language icon at the top right switches between English and Chinese.
-3. Closing the window hides it in the tray by default. Change this under Settings → General. The power button quits the app and stops only its own backend. Before upgrading, stop the service and back up both data and project folders. The desktop data folder defaults to %APPDATA%\ClinSaber\.data. To reuse an existing workspace, set CLINSABER_DATA_DIR to its absolute data path before launch. Never run two services on the same data folder.
+1. [GitHub Releases · v1.1.1](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.1) · Download the v1.1.1 installer for Windows (x64 or ARM64), macOS (Apple silicon or Intel), or Debian/Ubuntu (amd64 or arm64). Windows x64 bundles R. For statistical analysis on other platforms, install R and make Rscript available. Open ClinSaber to start the local service. The browser and MCP can connect to that same service.
+2. The window closes to the tray by default. Use the power button to exit. Back up the data and project folders before upgrading. In a desktop-managed session, use Settings → System and About to open logs or switch to an existing data directory, then fully quit and relaunch. CLINSABER_DATA_DIR takes precedence. Switching folders never merges databases.
+3. Verify SHA256SUMS-1.1.1.txt. Windows installers are not publisher-signed. macOS builds are not notarized.
 
 ---
 
 ## Release History
+
+### `ClinSaber v1.1.1`
+
+- Open .csmd files in read-only preview, resume a previous workspace, and check for new versions. Updates are downloaded and installed manually.
+- [Windows, macOS, Debian/Ubuntu · x64 & ARM64](https://github.com/Arislan-x/clinsaber/actions/runs/52261266129)
 
 ### `ClinSaber v1.1.0`
 

@@ -2,7 +2,7 @@
   <img src="../website/assets/brand/favicon.svg" width="52" alt="ClinSaber Emblem" />
 </p>
 
-# ClinSaber v1.1.0 · Complete User Guide & Button-by-Button Reference
+# ClinSaber v1.1.1 · Complete User Guide & Button-by-Button Reference
 
 **Language**: **English** | [简体中文](./USER_GUIDE.zh-CN.md)  
 **Back to Repository Home**: [README.md](../README.md) · **Official Website**: [https://arislan-x.github.io/clinsaber/guide.html](https://arislan-x.github.io/clinsaber/guide.html)  
@@ -29,7 +29,7 @@
 
 ### Step 01 · Launch ClinSaber in 30 Seconds (Desktop App Window + Any Web Browser)
 
-Extract ClinSaber-v1.1.0-Windows-x64.zip completely and double-click ClinSaber.exe. Node.js 24 and R 4.6.2 are included. The desktop app runs without a browser or terminal. Open http://127.0.0.1:4311 in a browser to use the same running service. The language icon at the top right switches between English and Chinese.
+Download the v1.1.1 installer for Windows (x64 or ARM64), macOS (Apple silicon or Intel), or Debian/Ubuntu (amd64 or arm64). Windows x64 bundles R. For statistical analysis on other platforms, install R and make Rscript available. Open ClinSaber to start the local service. The browser and MCP can connect to that same service. Open .csmd files in read-only preview, resume a previous workspace, and check for new versions. Updates are downloaded and installed manually.
 
 Preview files across projects without switching the active project. Archive and restore projects from the sidebar. Full-screen zoom preserves manuscript line breaks and saved font sizes.
 
@@ -238,5 +238,5 @@ Click **`Settings`** at the bottom-left of the window to configure appearance, l
 | **Tab 2 · Models & API + Fast Manuscript Translation (`1-Click Deploy` Local MT)** | Settings modal → Models & API | Configure your **Primary Research Agent** via **`Quick Model Switcher`** cards (OpenAI, Anthropic, Gemini, DeepSeek, or local Ollama) or custom endpoints (`127.0.0.1`-only key storage; **`Save & Test`**). Below, configure **`Manuscript Translation`** independently (*Follow Primary*, *Local Fast Model*, or *Dedicated Cloud API*)—complete with GPU VRAM/RAM/disk pre-flight checks and **`1-Click Deploy`** to pull, smoke-test, and activate a local zero-reasoning-overhead Ollama translation model! |
 | **Tab 3 · External Agents & MCP** | Settings modal → External Agents & MCP | Exposes ClinSaber's 62 typed ACRI tools over standard Model Context Protocol (`server/mcp.mjs`) and local HTTP self-discovery. Choose your client (Claude Desktop / Claude Code, OpenAI Codex, Cursor, Google Antigravity / Gemini CLI) and click **`Copy Connection Prompt`** to connect in seconds. |
 | **Tab 4 · Data Controls** | Settings modal → Data Controls | Central dashboard listing every private cohort database with an instant **`Schema-Only (Zero Row Exposure)`** vs **`Allow AI Row Inspection`** selector, confirming all SQLite tables, R outputs, and Git commits reside strictly inside your local `.data/` folder. |
-| **Desktop and backups** | Settings → General | Closing the window hides it in the tray by default. Change this under Settings → General. The power button quits the app and stops only its own backend. Before upgrading, stop the service and back up both data and project folders. The desktop data folder defaults to %APPDATA%\ClinSaber\.data. To reuse an existing workspace, set CLINSABER_DATA_DIR to its absolute data path before launch. Never run two services on the same data folder. |
+| **Desktop and backups** | Settings → System and About | The window closes to the tray by default. Use the power button to exit. Back up the data and project folders before upgrading. In a desktop-managed session, use Settings → System and About to open logs or switch to an existing data directory, then fully quit and relaunch. CLINSABER_DATA_DIR takes precedence. Switching folders never merges databases. |
 

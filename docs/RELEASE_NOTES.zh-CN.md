@@ -5,15 +5,20 @@
 
 ---
 
-## Windows 免安装下载与快速启动（`v1.1.0`）
+## 桌面版快速启动（v1.1.1）
 
-1. 从 [GitHub Releases (`v1.1.0`)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.0) 下载 **[`ClinSaber-v1.1.0-Windows-x64.zip`](https://github.com/Arislan-x/clinsaber/releases/download/v1.1.0/ClinSaber-v1.1.0-Windows-x64.zip)**，完整解压缩到本地磁盘目录（如 `D:\ClinSaber`，请勿在压缩软件临时预览窗口内直接运行）。
-2. 完整解压 ClinSaber-v1.1.0-Windows-x64.zip，双击 ClinSaber.exe。安装包内置 Node.js 24 和 R 4.6.2，不需要浏览器或常驻终端。网页访问 http://127.0.0.1:4311 可连接同一后台。右上角语言图标可切换中英文。
-3. 默认关闭窗口会收至托盘，可在「设置 → 通用」修改。电源按钮仅退出客户端及其启动的后台。升级前先停止服务，备份数据和项目目录。桌面版数据默认位于 %APPDATA%\ClinSaber\.data。要沿用原工作区，请在启动前将 CLINSABER_DATA_DIR 设为原数据目录的绝对路径。不要让两个后台同时操作同一数据目录。
+1. [GitHub Releases · v1.1.1](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.1) · 下载 v1.1.1 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。
+2. 关闭窗口默认收至托盘，电源按钮用于退出。升级前先备份数据和项目目录。由桌面端启动后台时，可在「设置 → 系统与关于」查看日志或选择已有资料目录，完全退出并重启后生效。环境变量 CLINSABER_DATA_DIR 优先；切换目录不会合并数据库。
+3. 请核对 SHA256SUMS-1.1.1.txt。Windows 安装包未经发行者签名，macOS 安装包未经公证。
 
 ---
 
 ## 版本演进记录
+
+### `ClinSaber v1.1.1`
+
+- 支持 .csmd 文件只读预览、恢复上次工作区和检查新版本。更新需手动下载并安装。
+- [Windows, macOS, Debian/Ubuntu · x64 & ARM64](https://github.com/Arislan-x/clinsaber/actions/runs/52261266129)
 
 ### `ClinSaber v1.1.0`
 
