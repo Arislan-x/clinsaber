@@ -39,7 +39,8 @@ try {
   page.setDefaultTimeout(15000);
   await page.locator('.native-file-preview[open]').waitFor();
   assert.equal(await page.locator('.native-file-preview pre').innerText(), 'Synthetic preview');
-  await page.keyboard.press('Escape');
+  await page.locator('.native-file-preview .modal-actions button').first().click();
+  await page.locator('.native-file-preview').waitFor({ state: 'detached' });
   assert.equal(await app.evaluate(({ app }) => app.getVersion()), pkg.version);
   assert.equal(await page.evaluate(() => window.clinSaberDesktop.ownsBackend), true);
   assert.equal((await (await fetch(origin + '/api/acri/manifest', { headers: { origin } })).json()).version, pkg.version);
