@@ -1231,6 +1231,22 @@ test('Bilingual split stage with shared references sizes tracks to max-content s
     /\.work-pane\.is-workspace-fullscreen\s*\{[\s\S]*?position:\s*fixed;\s*inset:\s*0;[\s\S]*?width:\s*100vw;\s*height:\s*100dvh/,
     'is-workspace-fullscreen expands the entire active workspace across all six libraries to 100vw x 100dvh'
   );
+  const winFullscreenTabsRule = css.match(/html:not\(:fullscreen\)\s+\.topbar\[data-desktop="win32"\][\s\S]*?\.is-workspace-fullscreen\s*>\s*\.work-tabs\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(winFullscreenTabsRule, /padding-right:/, 'Windows fullscreen tab bar uses padding-right so surface and bottom border reach edge-to-edge');
+  assert.doesNotMatch(winFullscreenTabsRule, /margin-right:/, 'Windows fullscreen tab bar must not use margin-right which creates a 144px broken edge');
+  assert.match(css, /html\[data-theme="dark"\]\s+\.work-tabs\s*\{[^}]*background:/, 'Dark mode sets explicit .work-tabs surface so sticky actions inherit matching color');
+
+  const docxPreviewTsx = readFileSync(path.resolve('src/DocxRichPreview.tsx'), 'utf8');
+  assert.match(docxPreviewTsx, /stopPropagation\(\);\s*setOutlinePopup\(false\)/, 'Narrow Word outline drawer captures Escape and stops propagation');
+  assert.match(docxPreviewTsx, /pointerdown/, 'Narrow Word outline drawer dismisses on outside pointerdown');
+  assert.match(workspaceTsx, /\.docx-rich-viewer\.compact \.docx-outline-pane/, 'Workspace Escape handler ignores Escape when narrow Word outline popup is open');
+
+  const controlsTsx = readFileSync(path.resolve('src/WorkspaceControls.tsx'), 'utf8');
+  const appTsx = readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.doesNotMatch(controlsTsx, /onThemeChange|setLang\(/, 'Single-Entry Principle: SettingsDialog does not duplicate topbar Theme or Language controls');
+  const topbarRightBlock = appTsx.match(/<div className="topbar-right">([\s\S]*?)<\/div>/)?.[1] || '';
+  assert.match(topbarRightBlock, /toggleLang/, 'Single-entry Language toggle lives in .topbar-right');
+  assert.match(topbarRightBlock, /setTheme/, 'Single-entry Theme toggle lives in .topbar-right');
 });
 
 test('fullscreen magnifies the manuscript stage without widening the normal line measure or changing font sizes', () => {
@@ -1244,3 +1260,7 @@ test('fullscreen magnifies the manuscript stage without widening the normal line
   assert.match(panel, /sheet\.getBoundingClientRect\(\)\.width/);
   assert.match(css, /\.paper-stage:not\(\.bilingual-split-stage\) > \.paper-sheet\s*\{\s*width: min\(100%, var\(--paper-width/);
 });
+
+
+
+

@@ -1,8 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { X, LoaderCircle, Check, Search, Plus, BookOpen, ChevronRight, Trash2, ListFilter, ArrowUp, ArrowDown, Columns3, Upload, SlidersHorizontal, Cpu, ShieldCheck, Info, Sun, Moon, Download, Terminal, Copy, Languages, RefreshCw, HardDrive, ExternalLink } from 'lucide-react';
+import { X, LoaderCircle, Check, Search, Plus, BookOpen, ChevronRight, Trash2, ListFilter, ArrowUp, ArrowDown, Columns3, Upload, SlidersHorizontal, Cpu, ShieldCheck, Info, Download, Terminal, Copy, Languages, RefreshCw, HardDrive, ExternalLink } from 'lucide-react';
 import type { Settings, LocalMtEnvironmentReport, Paper, Row, Field, Filter, FilterRule, Source, ProjectTable, SpreadsheetInspectResult, WorkspaceState, Catalog, ZoteroStatus, McpBridgeStatus } from './types';
 import { api, apiRequest, localizeServerText } from './api';
-import { followupStatuses, formatCompactTime, useI18n, type UILang } from './i18n';
+import { followupStatuses, formatCompactTime, useI18n } from './i18n';
 import { DesktopServices, DesktopSetting } from './DesktopControls';
 import { version as appVersion } from '../package.json';
 import { parseClientSpreadsheet } from './spreadsheet-client';
@@ -409,8 +409,6 @@ interface AcriManifestInfo {
 export function SettingsDialog({
   settings,
   initialTab = 'general',
-  theme,
-  onThemeChange,
   scope,
   state,
   catalog,
@@ -421,8 +419,6 @@ export function SettingsDialog({
 }: {
   settings: Settings;
   initialTab?: SettingsTab;
-  theme: 'light' | 'dark';
-  onThemeChange: (next: 'light' | 'dark') => void;
   scope?: string;
   state?: WorkspaceState | null;
   catalog?: Catalog | null;
@@ -431,7 +427,7 @@ export function SettingsDialog({
   onSaved: () => void;
   onError: (s: string) => void;
 }) {
-  const { lang, setLang, t } = useI18n();
+  const { lang, t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -986,41 +982,10 @@ export function SettingsDialog({
             <div className="cgpt-rows">
               <div className="cgpt-row">
                 <div className="cgpt-row-info">
-                  <strong>{t('外观主题', 'Theme')}</strong>
-                  <small>{t('切换浅色科研纸面或深色护眼暗色工作台', 'Switch between Light paper or Dark studio interface')}</small>
+                  <strong>{t('外观主题与界面语言', 'Theme & UI Language')}</strong>
+                  <small>{t('浅色/深色主题与简体中文/英文为单一入口顶栏切换', 'Light/Dark theme and Chinese/English language use single-entry topbar toggles')}</small>
                 </div>
-                <div className="cgpt-segmented" role="group" aria-label={t('外观主题', 'Theme')}>
-                  <button
-                    type="button"
-                    className={theme === 'light' ? 'active' : ''}
-                    onClick={() => onThemeChange('light')}
-                  >
-                    <Sun size={14} />{t('浅色', 'Light')}
-                  </button>
-                  <button
-                    type="button"
-                    className={theme === 'dark' ? 'active' : ''}
-                    onClick={() => onThemeChange('dark')}
-                  >
-                    <Moon size={14} />{t('深色', 'Dark')}
-                  </button>
-                </div>
-              </div>
-
-              <div className="cgpt-row">
-                <div className="cgpt-row-info">
-                  <strong>{t('界面语言', 'Language')}</strong>
-                  <small>{t('即时切换全局导航、工具台与弹窗界面语种', 'Switch workspace UI between Simplified Chinese and English')}</small>
-                </div>
-                <select
-                  className="cgpt-inline-select"
-                  aria-label={t('界面语言', 'Language')}
-                  value={lang}
-                  onChange={e => setLang(e.target.value as UILang)}
-                >
-                  <option value="zh">简体中文</option>
-                  <option value="en">English</option>
-                </select>
+                <span className="cgpt-kbd-hint">{t('点击右上角顶栏「深浅主题」与「中/英」图标一键切换', 'Use the top-right Theme & Language icons for 1-click switching')}</span>
               </div>
 
               <DesktopSetting />

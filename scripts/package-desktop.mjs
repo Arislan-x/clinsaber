@@ -43,7 +43,8 @@ try {
     dir: stage, out, platform, arch, name: productName,
     appBundleId: 'org.clinsaber.workstation',
     appVersion: version, electronVersion: pkg.devDependencies.electron,
-    icon: windows ? path.join(root, 'public/brand/clinsaber.ico') : undefined,
+    icon: windows ? path.join(root, 'public/brand/clinsaber.ico')
+      : platform === 'darwin' ? path.join(root, 'public/brand/clinsaber.icns') : undefined,
     asar: false, prune: false, overwrite: true,
     ...(platform === 'darwin' ? {
       extendInfo: { CFBundleDocumentTypes: [{

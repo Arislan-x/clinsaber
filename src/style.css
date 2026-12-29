@@ -7462,6 +7462,10 @@ html[data-theme="dark"] .docx-paper-sheet {
   scroll-padding-right: 72px;
 }
 
+html[data-theme="dark"] .work-tabs {
+  background: #121b17;
+}
+
 .work-tabs-actions {
   position: sticky;
   right: 0;
@@ -7721,12 +7725,16 @@ html[data-theme="dark"] .directory-other-projects-group {
   padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 144px)) + 12px);
   min-width: 0;
 }
-/* In workspace fullscreen the tabs occupy the native title bar. Keep even
-   horizontally scrolled actions outside the Windows caption buttons. */
-.topbar[data-desktop="win32"] ~ .workspace-stage-shell .is-workspace-fullscreen > .work-tabs {
-  app-region: no-drag;
-  margin-right: max(144px, calc(100vw - env(titlebar-area-width, 100vw)));
+/* In workspace fullscreen the tabs occupy the native title bar. Use padding-right
+   so the background and bottom rule run edge-to-edge while keeping scrolled actions
+   outside the Windows caption buttons, and release the reserve in true OS fullscreen. */
+html:not(:fullscreen) .topbar[data-desktop="win32"] ~ .workspace-stage-shell .is-workspace-fullscreen > .work-tabs {
+  app-region: drag;
+  padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 144px)) + 10px);
   min-height: env(titlebar-area-height, 49px);
+}
+.topbar[data-desktop="win32"] ~ .workspace-stage-shell .is-workspace-fullscreen > .work-tabs :is(button, a, input, .work-tabs-actions) {
+  app-region: no-drag;
 }
 .topbar[data-desktop] :is(button, input, .active-project-crumb, .topbar-right) { app-region: no-drag; }
 .topbar[data-desktop] .breadcrumbs { min-width: 0; overflow: hidden; }

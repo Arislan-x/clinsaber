@@ -2351,7 +2351,7 @@ export default function Workspace({ state, projects, scope, view, onView, onRefr
     const onWindowKeyDown = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape' || !workspaceFullscreen) return;
       if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return;
-      if (window.document.querySelector('.modal-backdrop, dialog[open], .context-menu, .citation-picker')) return;
+      if (window.document.querySelector('.modal-backdrop, dialog[open], .context-menu, .citation-picker, .docx-rich-viewer.compact .docx-outline-pane')) return;
       const active = window.document.fullscreenElement;
       if (active && active !== window.document.documentElement) return;
       exitWorkspaceFullscreen();

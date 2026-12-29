@@ -1596,6 +1596,8 @@ export default function DocxRichPreview({
   const [activeAnchor, setActiveAnchor] = useState('');
   const viewerRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const outlineRef = useRef<HTMLElement>(null);
+  const reopenRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1636,6 +1638,27 @@ export default function DocxRichPreview({
     return () => observer.disconnect();
   }, [parsed]);
 
+  useEffect(() => {
+    if (!compact || !outlinePopup) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape' || ev.isComposing) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      setOutlinePopup(false);
+    };
+    const onPointerDown = (ev: PointerEvent) => {
+      if (!(ev.target instanceof Node)) return;
+      if (outlineRef.current?.contains(ev.target) || reopenRef.current?.contains(ev.target)) return;
+      setOutlinePopup(false);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [compact, outlinePopup]);
+
   const paperStyle = useMemo<CSSProperties>(() => {
     if (!parsed) return {};
     if (layoutMode === 'wide') {
@@ -1669,7 +1692,7 @@ export default function DocxRichPreview({
   return (
     <div ref={viewerRef} className={'docx-rich-viewer ' + (layoutMode === 'wide' ? 'wide-mode' : 'paper-mode') + (compact ? ' compact' : '')}>
       {hasOutline && outlineOpen && (
-        <aside className="docx-outline-pane" aria-label={t('Word 章节大纲', 'Document Outline')}>
+        <aside ref={outlineRef} className="docx-outline-pane" aria-label={t('Word 章节大纲', 'Document Outline')}>
           <div className="docx-outline-head">
             <span><ListTree size={13} /> {t('章节导航', 'Outline')}</span>
             <button
@@ -1701,6 +1724,7 @@ export default function DocxRichPreview({
       <div className="docx-stage-scroll" ref={scrollerRef}>
         {hasOutline && !outlineOpen && (
           <button
+            ref={reopenRef}
             type="button"
             className="docx-outline-reopen button"
             onClick={() => setOutlineOpen(true)}

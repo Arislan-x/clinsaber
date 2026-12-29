@@ -170,6 +170,7 @@ $env:PATH = "$PWD\.runtime\node;$env:PATH"
 @software{clinsaber2026,
   title   = {ClinSaber: Local-First AI-Native Clinical Research Workstation and Agent-Clinician Research Interface (ACRI)},
   author  = {Song, Sida and Liu, Xiaojia and Xu, Yueran and Chen, Zecheng and Wu, Jinsong and Chen, Hong and Jin, Lei},
+  version = {1.1.2},
   year    = {2026},
   url     = {https://github.com/Arislan-x/clinsaber},
   note    = {PandaMed Team, Wu Lab, Huashan Hospital, Fudan University; Shanghai Key Laboratory of Clinical and Translational Brain-Computer Interface Research}

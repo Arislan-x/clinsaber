@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Activity, Archive, ArrowUp, Blocks, BookOpen, BrainCircuit, ChartNoAxesCombined, Check, ChevronRight, Clock, Cpu, Database, FileText,
   Flame, FolderOpen, Globe, History, Languages, LoaderCircle, Mail,
-  MessageSquare, PanelLeftClose, Play, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck,
-  Sparkles, Square, Table2, Terminal, Trash2, Wrench, X
+  MessageSquare, Moon, PanelLeftClose, Play, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck,
+  Sparkles, Square, Sun, Table2, Terminal, Trash2, Wrench, X
 } from 'lucide-react';
 import { api, ApiError } from './api';
 import { desktop, DesktopControls, NativeFiles, useDesktopDraft } from './DesktopControls';
@@ -940,6 +940,15 @@ export default function App() {
               <Mail size={13} />{t('站内发信', 'Deliver')}
             </button>
           )}
+          <button
+            type="button"
+            className="icon-button"
+            title={theme === 'dark' ? t('切换到浅色主题', 'Switch to Light theme') : t('切换到深色主题', 'Switch to Dark theme')}
+            aria-label={theme === 'dark' ? t('切换到浅色主题', 'Switch to Light theme') : t('切换到深色主题', 'Switch to Dark theme')}
+            onClick={() => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+          </button>
           <button type="button" className="icon-button" title={languageAction} aria-label={languageAction} onClick={toggleLang}>
             <Languages size={16} aria-hidden="true" />
           </button>
@@ -1680,8 +1689,6 @@ export default function App() {
         <SettingsDialog
           settings={settings}
           initialTab={settingsTab}
-          theme={theme}
-          onThemeChange={setTheme}
           scope={scope}
           state={current}
           catalog={catalog}
