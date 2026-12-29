@@ -9,7 +9,7 @@ const dir = mkdtempSync(path.join(tmpdir(), 'clinsaber-deb-'));
 function write(rel, text) {
   const dest = path.join(dir, rel);
   mkdirSync(path.dirname(dest), { recursive: true });
-  writeFileSync(dest, text + '\n');
+  writeFileSync(dest, text.replace(/\r\n/g, '\n') + '\n');
 }
 try {
   cpSync(`release/ClinSaber-v${pkg.version}/ClinSaber-linux-${process.arch}`, path.join(dir, 'opt/clinsaber'), { recursive: true });

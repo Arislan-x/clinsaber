@@ -24,7 +24,7 @@ const blobDir = path.join(store.dataDir, 'documents');
 
 test('Native Manuscript catalog tag distinguishes internal manuscripts from DOCX files', async () => {
   const manifest = buildAcriManifest();
-  assert.equal(manifest.version, '1.1.2');
+  assert.equal(manifest.version, '1.1.3');
   assert.ok(manifest.tools.some(t => t.name === 'file_convert_to_document'));
   assert.ok(manifest.tools.some(t => t.name === 'office_file_edit'));
 
@@ -1231,9 +1231,11 @@ test('Bilingual split stage with shared references sizes tracks to max-content s
     /\.work-pane\.is-workspace-fullscreen\s*\{[\s\S]*?position:\s*fixed;\s*inset:\s*0;[\s\S]*?width:\s*100vw;\s*height:\s*100dvh/,
     'is-workspace-fullscreen expands the entire active workspace across all six libraries to 100vw x 100dvh'
   );
-  const winFullscreenTabsRule = css.match(/html:not\(:fullscreen\)\s+\.topbar\[data-desktop="win32"\][\s\S]*?\.is-workspace-fullscreen\s*>\s*\.work-tabs\s*\{([^}]+)\}/)?.[1] || '';
-  assert.match(winFullscreenTabsRule, /padding-right:/, 'Windows fullscreen tab bar uses padding-right so surface and bottom border reach edge-to-edge');
-  assert.doesNotMatch(winFullscreenTabsRule, /margin-right:/, 'Windows fullscreen tab bar must not use margin-right which creates a 144px broken edge');
+  const winFullscreenBackdrop = css.match(/\.topbar\[data-desktop="win32"\]\s*~\s*\.workspace-stage-shell\s*\.is-workspace-fullscreen::before\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(winFullscreenBackdrop, /left:\s*0;\s*right:\s*0;/, 'Windows fullscreen header backdrop runs edge-to-edge');
+  assert.match(winFullscreenBackdrop, /border-bottom:/, 'Windows fullscreen header backdrop preserves continuous bottom border');
+  const winFullscreenTabsRule = css.match(/\.topbar\[data-desktop="win32"\]\s*~\s*\.workspace-stage-shell\s*\.is-workspace-fullscreen\s*>\s*\.work-tabs\s*\{([^}]+)\}/)?.[1] || '';
+  assert.match(winFullscreenTabsRule, /margin-right:\s*max\(144px/, 'Windows fullscreen tab bar keeps sticky actions clear of caption buttons');
   assert.match(css, /html\[data-theme="dark"\]\s+\.work-tabs\s*\{[^}]*background:/, 'Dark mode sets explicit .work-tabs surface so sticky actions inherit matching color');
 
   const docxPreviewTsx = readFileSync(path.resolve('src/DocxRichPreview.tsx'), 'utf8');
