@@ -13,11 +13,11 @@
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> &nbsp;|&nbsp;
   <a href="https://arislan-x.github.io/clinsaber/"><strong>Official Monograph Website</strong></a> &nbsp;|&nbsp;
   <a href="./docs/USER_GUIDE.md">User Guide</a> &nbsp;|&nbsp;
-  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2">Desktop · v1.1.2</a> &nbsp;|&nbsp;
+  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3">Desktop · v1.1.3</a> &nbsp;|&nbsp;
   <a href="./docs/RELEASE_NOTES.md">Release Notes</a>
 </p>
 
-**[ClinSaber v1.1.2 · Windows / macOS / Linux](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2)** Exit fullscreen with the toolbar button or Esc. File previews wrap the toolbar instead of squeezing long names. In narrow Word previews, open Outline to jump to a section. Back up your data before upgrading. See [setup and migration](./docs/RELEASE_NOTES.md).
+**[ClinSaber v1.1.3 · Windows / macOS / Linux](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3)** Seamless edge-to-edge Windows fullscreen header in light and dark themes; narrow Word Outline drawer dismisses with Esc or outside click; single-entry top-right Theme and Language toggles; custom macOS `.icns` icon and Linux `.deb` `/usr/bin/clinsaber` + Ubuntu 24.04 AppArmor setup. Back up your data before upgrading. See [setup and migration](./docs/RELEASE_NOTES.md).
 
 ---
 
@@ -139,7 +139,7 @@ When a living cohort changes behind local privacy controls while downstream anal
 | :--- | :--- |
 | **Official Monograph Website** | **[https://arislan-x.github.io/clinsaber/](https://arislan-x.github.io/clinsaber/)** — Seven interactive bilingual chapters covering Evolution, ACRI Paradigm, Six Workspaces, Tool Ecosystem, Verification Scope, Online User Guide, and Team |
 | **Complete User Guide & Button Manual** | **[English Manual (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** · **[中文完整教程 (`docs/USER_GUIDE.zh-CN.md`)](./docs/USER_GUIDE.zh-CN.md)** · **[Synthetic Practice Cohort CSV](./examples/synthetic_demo_cohort.csv)** (`54` simulated specimens → `42` virtual patients) |
-| **Portable App & Version Release Notes** | **[GitHub Releases (Desktop installers)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2)** · **[Release Notes & Setup (`docs/RELEASE_NOTES.md`)](./docs/RELEASE_NOTES.md)** |
+| **Portable App & Version Release Notes** | **[GitHub Releases (Desktop installers)](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3)** · **[Release Notes & Setup (`docs/RELEASE_NOTES.md`)](./docs/RELEASE_NOTES.md)** |
 
 ### Developer Build, CLI & Regression Suite
 
@@ -170,7 +170,7 @@ $env:PATH = "$PWD\.runtime\node;$env:PATH"
 @software{clinsaber2026,
   title   = {ClinSaber: Local-First AI-Native Clinical Research Workstation and Agent-Clinician Research Interface (ACRI)},
   author  = {Song, Sida and Liu, Xiaojia and Xu, Yueran and Chen, Zecheng and Wu, Jinsong and Chen, Hong and Jin, Lei},
-  version = {1.1.2},
+  version = {1.1.3},
   year    = {2026},
   url     = {https://github.com/Arislan-x/clinsaber},
   note    = {PandaMed Team, Wu Lab, Huashan Hospital, Fudan University; Shanghai Key Laboratory of Clinical and Translational Brain-Computer Interface Research}

@@ -5,15 +5,21 @@
 
 ---
 
-## 桌面版快速启动（v1.1.2）
+## 桌面版快速启动（v1.1.3）
 
-1. [GitHub Releases · v1.1.2](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2) · 下载 v1.1.2 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。
+1. [GitHub Releases · v1.1.3](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3) · 下载 v1.1.3 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。
 2. 关闭窗口默认收至托盘，电源按钮用于退出。升级前先备份数据和项目目录。由桌面端启动后台时，可在「设置 → 系统与关于」查看日志或选择已有资料目录，完全退出并重启后生效。环境变量 CLINSABER_DATA_DIR 优先；切换目录不会合并数据库。
-3. 请核对 SHA256SUMS-1.1.2.txt。Windows 安装包未经发行者签名，macOS 安装包未经公证。
+3. 请核对 SHA256SUMS-1.1.3.txt。Windows 安装包未经发行者签名，macOS 安装包未经公证。
 
 ---
 
 ## 版本演进记录
+
+### `ClinSaber v1.1.3`
+
+- 修复 Windows 工作区全屏顶栏右侧 144px 底线断边与深色模式色差块；窄栏 Word 预览「大纲」抽屉支持按 Esc 或点击空白收起且不误退全屏。
+- 遵循单一入口原则：深浅主题与中英语言一键切换统一置于顶栏右上角；补齐 macOS `.icns` 图标，Linux `.deb` 新增 `/usr/bin/clinsaber` 软链及 Ubuntu 24.04 AppArmor/沙箱配置。
+- [Windows, macOS, Debian/Ubuntu · x64 & ARM64](https://github.com/Arislan-x/clinsaber/actions/runs/52498267556)
 
 ### `ClinSaber v1.1.2`
 

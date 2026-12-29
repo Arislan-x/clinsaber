@@ -2,7 +2,7 @@
   <img src="../website/assets/brand/favicon.svg" width="52" alt="ClinSaber 徽标" />
 </p>
 
-# ClinSaber v1.1.2 · 完整使用教程与全页面按钮功能详解手册
+# ClinSaber v1.1.3 · 完整使用教程与全页面按钮功能详解手册
 
 **手册语言**：[English](./USER_GUIDE.md) | **简体中文**  
 **返回仓库首页**：[README.zh-CN.md](../README.zh-CN.md) · **项目官网教程页**：[https://arislan-x.github.io/clinsaber/guide.html](https://arislan-x.github.io/clinsaber/guide.html)  
@@ -31,9 +31,9 @@
 
 ### 第 01 步 · 30 秒免安装启动（支持独立应用窗口与任意浏览器双端操控）
 
-下载 v1.1.2 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。 支持 .csmd 文件只读预览、恢复上次工作区和检查新版本。更新需手动下载并安装。
+下载 v1.1.3 安装包：Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）、Debian/Ubuntu（amd64 或 arm64）。Windows x64 内置 R，其他平台运行统计分析需安装 R 并确保 Rscript 可用。启动 ClinSaber 后，网页和 MCP 可连接同一后台。 支持 .csmd 文件只读预览、恢复上次工作区和检查新版本。更新需手动下载并安装。
 
-**v1.1.2 更新**：全屏时可点右上角按钮或按 Esc 退出。文件预览区变窄时，操作栏会换行，让长文件名保持横排。Word 章节导航在窄栏中默认收起，点「大纲」可跳转。
+**v1.1.3 更新**：修复 Windows 全屏顶栏右侧底线断边与深色色差块；窄栏 Word「大纲」抽屉支持 Esc 或点击空白收起且不误退全屏；顶栏右上角单一入口一键切换主题与语言；补齐 macOS `.icns` 图标与 Linux `.deb` `/usr/bin/clinsaber` 及 Ubuntu 24.04 AppArmor 配置。
 
 支持跨项目只读预览、项目归档和恢复；文稿全屏等比放大，不改变换行及保存的字号。
 

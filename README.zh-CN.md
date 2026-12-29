@@ -13,11 +13,11 @@
   <a href="./README.md">English</a> · <strong>简体中文</strong> &nbsp;|&nbsp;
   <a href="https://arislan-x.github.io/clinsaber/"><strong>交互式学术官网</strong></a> &nbsp;|&nbsp;
   <a href="./docs/USER_GUIDE.zh-CN.md">使用教程</a> &nbsp;|&nbsp;
-  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2">桌面下载 · v1.1.2</a> &nbsp;|&nbsp;
+  <a href="https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3">桌面下载 · v1.1.3</a> &nbsp;|&nbsp;
   <a href="./docs/RELEASE_NOTES.zh-CN.md">版本发行说明</a>
 </p>
 
-**[ClinSaber v1.1.2 · Windows / macOS / Linux](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2)** 全屏时可点右上角按钮或按 Esc 退出。文件预览区变窄时，操作栏会换行，让长文件名保持横排。Word 章节导航在窄栏中默认收起，点「大纲」可跳转。升级前请备份数据，参阅[启动与迁移说明](./docs/RELEASE_NOTES.zh-CN.md)。
+**[ClinSaber v1.1.3 · Windows / macOS / Linux](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3)** 修复 Windows 全屏顶栏右侧底线断边与深色色差块；窄栏 Word「大纲」抽屉支持 Esc 或点击空白收起且不误退全屏；顶栏右上角单一入口一键切换主题与语言；补齐 macOS `.icns` 图标与 Linux `.deb` `/usr/bin/clinsaber` 及 Ubuntu 24.04 AppArmor 配置。升级前请备份数据，参阅[启动与迁移说明](./docs/RELEASE_NOTES.zh-CN.md)。
 
 ---
 
@@ -139,7 +139,7 @@
 | :--- | :--- |
 | **交互式双语学术官网** | **[https://arislan-x.github.io/clinsaber/](https://arislan-x.github.io/clinsaber/)** —— 涵盖工作站演进、ACRI 理念、六大工作空间、工具生态、验证体系、在线使用教程与研发团队七大专章 |
 | **完整图文教程与全按钮规范** | **[中文完整手册 (`docs/USER_GUIDE.zh-CN.md`)](./docs/USER_GUIDE.zh-CN.md)** · **[English Manual (`docs/USER_GUIDE.md`)](./docs/USER_GUIDE.md)** · **[纯合成练习队列 CSV](./examples/synthetic_demo_cohort.csv)**（`54` 条模拟标本 → `42` 名虚拟患者） |
-| **免安装软件包与版本发行说明** | **[GitHub Releases（桌面版安装包下载）](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2)** · **[版本发行说明与启动指南 (`docs/RELEASE_NOTES.zh-CN.md`)](./docs/RELEASE_NOTES.zh-CN.md)** |
+| **免安装软件包与版本发行说明** | **[GitHub Releases（桌面版安装包下载）](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3)** · **[版本发行说明与启动指南 (`docs/RELEASE_NOTES.zh-CN.md`)](./docs/RELEASE_NOTES.zh-CN.md)** |
 
 ### 开发者源码构建、命令行与自动化回归测试
 
@@ -170,7 +170,7 @@ $env:PATH = "$PWD\.runtime\node;$env:PATH"
 @software{clinsaber2026,
   title   = {ClinSaber: Local-First AI-Native Clinical Research Workstation and Agent-Clinician Research Interface (ACRI)},
   author  = {Song, Sida and Liu, Xiaojia and Xu, Yueran and Chen, Zecheng and Wu, Jinsong and Chen, Hong and Jin, Lei},
-  version = {1.1.2},
+  version = {1.1.3},
   year    = {2026},
   url     = {https://github.com/Arislan-x/clinsaber},
   note    = {PandaMed Team, Wu Lab, Huashan Hospital, Fudan University; Shanghai Key Laboratory of Clinical and Translational Brain-Computer Interface Research}

@@ -5,15 +5,21 @@
 
 ---
 
-## Desktop setup (v1.1.2)
+## Desktop setup (v1.1.3)
 
-1. [GitHub Releases · v1.1.2](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.2) · Download the v1.1.2 installer for Windows (x64 or ARM64), macOS (Apple silicon or Intel), or Debian/Ubuntu (amd64 or arm64). Windows x64 bundles R. For statistical analysis on other platforms, install R and make Rscript available. Open ClinSaber to start the local service. The browser and MCP can connect to that same service.
+1. [GitHub Releases · v1.1.3](https://github.com/Arislan-x/clinsaber/releases/tag/v1.1.3) · Download the v1.1.3 installer for Windows (x64 or ARM64), macOS (Apple silicon or Intel), or Debian/Ubuntu (amd64 or arm64). Windows x64 bundles R. For statistical analysis on other platforms, install R and make Rscript available. Open ClinSaber to start the local service. The browser and MCP can connect to that same service.
 2. The window closes to the tray by default. Use the power button to exit. Back up the data and project folders before upgrading. In a desktop-managed session, use Settings → System and About to open logs or switch to an existing data directory, then fully quit and relaunch. CLINSABER_DATA_DIR takes precedence. Switching folders never merges databases.
-3. Verify SHA256SUMS-1.1.2.txt. Windows installers are not publisher-signed. macOS builds are not notarized.
+3. Verify SHA256SUMS-1.1.3.txt. Windows installers are not publisher-signed. macOS builds are not notarized.
 
 ---
 
 ## Release History
+
+### `ClinSaber v1.1.3`
+
+- Seamless edge-to-edge Windows fullscreen header across light and dark themes; narrow Word Outline drawer dismisses with Esc or outside click without exiting fullscreen.
+- Single-entry top-right Theme and Language toggles; custom macOS `.icns` app icon; Linux `.deb` `/usr/bin/clinsaber` symlink and Ubuntu 24.04 AppArmor/sandbox setup.
+- [Windows, macOS, Debian/Ubuntu · x64 & ARM64](https://github.com/Arislan-x/clinsaber/actions/runs/52498267556)
 
 ### `ClinSaber v1.1.2`
 
