@@ -6,7 +6,9 @@ import { copyRuntimeDependencies, runtimeRootDeps } from './runtime-dependencies
 
 const root = path.resolve(import.meta.dirname, '..');
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-const { platform, arch } = process;
+const { platform } = process;
+const appleNode = platform === 'darwin' && process.env.APPLE_ARM_NODE;
+const arch = appleNode ? 'arm64' : process.arch;
 const windows = platform === 'win32';
 if (!['darwin', 'win32', 'linux'].includes(platform) || !['arm64', 'x64'].includes(arch)) {
   throw new Error('Build on a native x64 or arm64 Windows, macOS or Linux host.');
@@ -32,7 +34,7 @@ try {
   // The backend and MCP CLI use plain Node (including node:sqlite), not Electron.
   const node = windows ? '.runtime/node/node.exe' : '.runtime/node/bin/node';
   mkdirSync(path.dirname(path.join(stage, node)), { recursive: true });
-  copy(process.execPath, node);
+  copy(appleNode || process.execPath, node);
   if (windows && arch === 'x64' && existsSync(path.join(root, '.runtime/R/bin/Rscript.exe'))) {
     copy('.runtime/R');
   } else {

@@ -13,7 +13,6 @@ jobs:
         include:
           - { host: windows-2025, arch: x64 }
           - { host: windows-11-arm, arch: arm64 }
-          - { host: macos-14, arch: arm64 }
           - { host: macos-15-intel, arch: x64 }
           - { host: ubuntu-24.04, arch: x64 }
           - { host: ubuntu-24.04-arm, arch: arm64 }
@@ -66,6 +65,29 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           hdiutil create -volname ClinSaber -srcfolder "release/ClinSaber-v$version/ClinSaber-darwin-$ARCH" -format UDZO "release/ClinSaber-v$version-macOS-$ARCH.dmg"
+      - name: macOS Apple silicon disk image
+        if: runner.os == 'macOS' && matrix.arch == 'x64'
+        run: |
+          set -euo pipefail
+          v=$(node -p 'process.version')
+          pkg="node-$v-darwin-arm64"
+          curl -fsSLO "https://nodejs.org/dist/$v/$pkg.tar.gz"
+          curl -fsSLO "https://nodejs.org/dist/$v/SHASUMS256.txt"
+          grep -F "  $pkg.tar.gz" SHASUMS256.txt | shasum -a 256 -c -
+          tar -xzf "$pkg.tar.gz" "$pkg/bin/node"
+          APPLE_ARM_NODE="$PWD/$pkg/bin/node" node scripts/package-desktop.mjs
+          rm -rf "$pkg" "$pkg.tar.gz" SHASUMS256.txt
+          version=$(node -p "require('./package.json').version")
+          dir="release/ClinSaber-v$version/ClinSaber-darwin-arm64"
+          dmg="release/ClinSaber-v$version-macOS-arm64.dmg"
+          app="$dir/ClinSaber.app"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/ClinSaber"
+          lipo -verify_arch arm64 "$app/Contents/Resources/app/.runtime/node/bin/node"
+          lipo -verify_arch arm64 "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework"
+          compgen -G "$app/Contents/Resources/*.icns"
+          codesign --verify --deep --strict "$app"
+          hdiutil create -volname ClinSaber -srcfolder "$dir" -format UDZO "$dmg"
+          hdiutil verify "$dmg"
       - name: Debian package
         if: runner.os == 'Linux'
         run: node scripts/package-linux.mjs
