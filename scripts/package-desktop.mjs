@@ -53,7 +53,10 @@ try {
         CFBundleTypeName: 'ClinSaber Manuscript', CFBundleTypeExtensions: ['csmd'],
         CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Owner'
       }] },
-      osxSign: { identity: process.env.CSC_NAME || '-' }
+      osxSign: process.env.CSC_NAME ? { identity: process.env.CSC_NAME } : {
+        identity: '-', identityValidation: false, preEmbedProvisioningProfile: false,
+        optionsForFile: () => ({ hardenedRuntime: false, timestamp: 'none' })
+      }
     } : {})
   });
   console.log(paths.join('\n'));

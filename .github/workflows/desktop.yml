@@ -63,8 +63,20 @@ jobs:
       - name: macOS disk image
         if: runner.os == 'macOS'
         run: |
+          set -euo pipefail
           version=$(node -p "require('./package.json').version")
-          hdiutil create -volname ClinSaber -srcfolder "release/ClinSaber-v$version/ClinSaber-darwin-$ARCH" -format UDZO "release/ClinSaber-v$version-macOS-$ARCH.dmg"
+          dir="release/ClinSaber-v$version/ClinSaber-darwin-$ARCH"
+          dmg="release/ClinSaber-v$version-macOS-$ARCH.dmg"
+          app="$dir/ClinSaber.app"
+          compgen -G "$app/Contents/Resources/*.icns"
+          codesign --verify --deep --strict "$app"
+          for i in 1 2 3 4 5; do
+            rm -f "$dmg"
+            hdiutil create -volname ClinSaber -srcfolder "$dir" -format UDZO "$dmg" && break
+            sleep 5
+          done
+          test -s "$dmg"
+          hdiutil verify "$dmg"
       - name: macOS Apple silicon disk image
         if: runner.os == 'macOS' && matrix.arch == 'x64'
         run: |
@@ -81,12 +93,17 @@ jobs:
           dir="release/ClinSaber-v$version/ClinSaber-darwin-arm64"
           dmg="release/ClinSaber-v$version-macOS-arm64.dmg"
           app="$dir/ClinSaber.app"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/ClinSaber"
-          lipo -verify_arch arm64 "$app/Contents/Resources/app/.runtime/node/bin/node"
-          lipo -verify_arch arm64 "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework"
+          lipo "$app/Contents/MacOS/ClinSaber" -verify_arch arm64
+          lipo "$app/Contents/Resources/app/.runtime/node/bin/node" -verify_arch arm64
+          lipo "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework" -verify_arch arm64
           compgen -G "$app/Contents/Resources/*.icns"
           codesign --verify --deep --strict "$app"
-          hdiutil create -volname ClinSaber -srcfolder "$dir" -format UDZO "$dmg"
+          for i in 1 2 3 4 5; do
+            rm -f "$dmg"
+            hdiutil create -volname ClinSaber -srcfolder "$dir" -format UDZO "$dmg" && break
+            sleep 5
+          done
+          test -s "$dmg"
           hdiutil verify "$dmg"
       - name: Debian package
         if: runner.os == 'Linux'
